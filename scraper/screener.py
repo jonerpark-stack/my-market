@@ -133,6 +133,8 @@ def signal_log(passed, old, names, now):
     try: lg = json.load(open(LOG, encoding="utf-8"))
     except Exception: lg = {"rows": []}
     rows = lg["rows"]; today = now.strftime("%Y%m%d")
+    try: sec_chg = {x["name"]: x.get("chg") or 0 for x in json.load(open(os.path.join(ROOT, "docs", "krmkt.json"), encoding="utf-8")).get("sectors", [])}
+    except Exception: sec_chg = {}
     prev = {x["c"] for x in old.get("passed", [])} if rows else set()   # 첫 기록 때는 현재 통과 종목 전부 오늘 신호로
     last = {}
     for r in rows: last[r["c"]] = max(last.get(r["c"], ""), r["d"])
@@ -149,6 +151,13 @@ def signal_log(passed, old, names, now):
         if x["cu"] or x["du"]: tags.append("상승캔들")
         if x["cd"] or x["dd"]: tags.append("하락캔들")
         tags.append(x["fund_t"])
+        # 이벤트성 움직임 구분: 신호 당일 급등·갭상승, 업종 동반 강세 (증안펀드 같은 정책 이슈로 업종이 한꺼번에 뛰는 경우)
+        if len(d) >= 2:
+            ch = d[-1][4] / d[-2][4] - 1; gap = d[-1][1] / d[-2][4] - 1
+            if ch >= 0.07: tags.append("당일 급등(+7%↑)")
+            if gap >= 0.03: tags.append("갭상승(+3%↑)")
+        sec = (names.get(x["c"]) or [None] * 6)[5]
+        if sec and sec_chg.get(sec, 0) >= 3: tags.append("업종 동반 강세(+3%↑)")
         rows.append({"c": x["c"], "n": x["n"], "d": today, "bar": d[-1][0], "p": d[-1][4], "pts": x["pts"], "tags": tags, "mv": x["mv"]})
     for r in rows:
         try: d = json.load(open(os.path.join(CACHE, "px", r["c"] + ".json")))["d"]

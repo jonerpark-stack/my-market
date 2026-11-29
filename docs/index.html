@@ -561,7 +561,7 @@ function slgHtml(){
     return `<td style="text-align:right">${w.toFixed(0)}% <span style="font-size:11px;color:${fcol(a)}">${a > 0 ? "+" : ""}${a.toFixed(1)}</span><div style="font-size:10px;color:var(--sub)">${v.length}건</div></td>`; };
   const row = (t, xs) => `<tr style="border-top:1px solid var(--line)"><td style="padding:6px 0">${esc(t)} <span style="color:var(--sub);font-size:11px">${xs.length}</span></td>${st(xs, 5)}${st(xs, 10)}${st(xs, 20)}</tr>`;
   const groups = [["전체", rs], ["가점 0", rs.filter(r => r.pts === 0)], ["가점 1", rs.filter(r => r.pts === 1)], ["가점 2", rs.filter(r => r.pts === 2)], ["가점 3+", rs.filter(r => r.pts >= 3)]];
-  const tagset = ["RSI≤50", "거래량", "다이버전스", "상승캔들", "하락캔들", "3분기 연속 영업이익 증가", "영업이익 흑자 전환"];
+  const tagset = ["RSI≤50", "거래량", "다이버전스", "상승캔들", "하락캔들", "3분기 연속 영업이익 증가", "영업이익 흑자 전환", "당일 급등(+7%↑)", "갭상승(+3%↑)", "업종 동반 강세(+3%↑)"];
   const recent = [...rs].sort((a, b) => b.d.localeCompare(a.d)).slice(0, 15);
   return `<div class="rpsub" data-slg="1" style="margin-top:14px;cursor:pointer">${slgOpen ? "▴" : "▾"} 📊 스크리너 신호 성과 <span style="color:var(--sub);font-weight:400;font-size:12px">· 기록 ${rs.length}건</span></div>
     ${slgOpen ? `<div class="hdesc" style="margin:4px 0 6px">스크리너에 새로 들어온 날 종가에 샀다고 가정 · 칸마다 승률(수익 낸 비율)과 평균 수익률 · 5·10·20거래일이 지나야 집계 · 같은 종목 재진입은 20일 지나야 새 신호</div>
@@ -1638,7 +1638,7 @@ async function unlock(pw, remember){
 $("#unlockBtn").addEventListener("click", () => unlock($("#pw").value, $("#remember").checked));
 $("#pw").addEventListener("keydown", e => { if(e.key === "Enter") $("#unlockBtn").click(); });
 /* 새 버전 자동 반영: GitHub Pages가 화면 파일을 최대 10분 캐시하므로, 버전이 바뀌면 캐시를 우회해 다시 연다 */
-const APP_VERSION = "1795995267";
+const APP_VERSION = "1795995795";
 async function checkVersion(){
   try{
     const r = await fetch("version.json?t=" + Date.now(), {cache:"no-store"});
