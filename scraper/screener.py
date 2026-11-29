@@ -126,6 +126,44 @@ def judge(code, px, fin):
             "cu": cu, "cd": cdn, "du": du, "dd": ddn, "pts": pts, "why": why,
             "close": cl[-1], "wk": w[-1][0], "rs": [round(x, 1) if x is not None else None for x in r[-26:]], "sg": [round(x, 1) if x is not None else None for x in sig[-26:]]}
 
+LOG = os.path.join(ROOT, "docs", "scr_log.json")
+COOLDOWN_D = 20   # 같은 종목이 다시 통과해도 20일 안이면 새 신호로 치지 않음
+def signal_log(passed, old, names, now):
+    """스크리너에 새로 들어온 종목을 기록하고 5·10·20거래일 수익률을 추적 (기준 강화용)"""
+    try: lg = json.load(open(LOG, encoding="utf-8"))
+    except Exception: lg = {"rows": []}
+    rows = lg["rows"]; today = now.strftime("%Y%m%d")
+    prev = {x["c"] for x in old.get("passed", [])} if rows else set()   # 첫 기록 때는 현재 통과 종목 전부 오늘 신호로
+    last = {}
+    for r in rows: last[r["c"]] = max(last.get(r["c"], ""), r["d"])
+    for x in passed:
+        if x["c"] in prev: continue
+        if x["c"] in last and (now - dt.datetime.strptime(last[x["c"]], "%Y%m%d").replace(tzinfo=KST)).days < COOLDOWN_D: continue
+        try: d = json.load(open(os.path.join(CACHE, "px", x["c"] + ".json")))["d"]
+        except Exception: continue
+        if not d: continue
+        tags = []
+        if any("RSI" in w and "≤" in w for w in x["why"]): tags.append("RSI≤50")
+        if x["volx"] >= 1.2: tags.append("거래량")
+        if x["div"]: tags.append("다이버전스")
+        if x["cu"] or x["du"]: tags.append("상승캔들")
+        if x["cd"] or x["dd"]: tags.append("하락캔들")
+        tags.append(x["fund_t"])
+        rows.append({"c": x["c"], "n": x["n"], "d": today, "bar": d[-1][0], "p": d[-1][4], "pts": x["pts"], "tags": tags, "mv": x["mv"]})
+    for r in rows:
+        try: d = json.load(open(os.path.join(CACHE, "px", r["c"] + ".json")))["d"]
+        except Exception: continue
+        i = next((k for k, b in enumerate(d) if b[0] == r["bar"]), None)
+        if i is None: continue
+        for h in (5, 10, 20):
+            if i + h < len(d): r[f"r{h}"] = round((d[i + h][4] / r["p"] - 1) * 100, 2)
+        r["rn"] = round((d[-1][4] / r["p"] - 1) * 100, 2); r["days"] = len(d) - 1 - i
+        y = names.get(r["c"])
+        if y and len(y) > 6 and y[6]: r["rn"] = round((y[6] / r["p"] - 1) * 100, 2)
+    lg["rows"] = rows; lg["generated"] = now.isoformat(timespec="minutes")
+    json.dump(lg, open(LOG, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    print(f"[SCR] 신호 기록 {len(rows)}건")
+
 def run():
     now = dt.datetime.now(KST)
     try: kr = json.load(open(os.path.join(ROOT, "docs", "krmkt.json"), encoding="utf-8"))
@@ -181,6 +219,7 @@ def run():
         res.append(j)
     passed = sorted([x for x in res if x["fund"] and x["cross"]], key=lambda x: (-x["pts"], x["cross"], -x["mv"]))
     near = sorted([x for x in res if x["fund"] and x["near"]], key=lambda x: -x["mv"])[:30]
+    signal_log(passed, old, names, now)
     slim = lambda x: {k: x[k] for k in ("c", "near", "cross")}
     keep = ("c", "rsi", "sig", "cross", "near", "fund", "fund_t", "op", "q", "volx", "div", "cu", "cd", "du", "dd", "pts", "why", "wk")
     json.dump({"generated": now.isoformat(timespec="minutes"), "rows": {x["c"]: {k: x[k] for k in keep} for x in res}},

@@ -550,12 +550,35 @@ function scrRow(x){
     <span style="font-size:12px;color:var(--sub)">RSI ${x.rsi}/${x.sig}</span><b style="color:${fcol(x.chg)};font-size:13px">${sgnp(x.chg)}</b></div>
     <div>${x.fund_t ? tag(x.fund_t, "#9ccc65") : ""}${(x.why || []).map(w => tag(w, "var(--amber)")).join("")}${[...x.cu.map(n => "주봉 " + n), ...x.du.map(n => "일봉 " + n)].map(n => tag(n, "#f87171")).join("")}${[...x.cd.map(n => "주봉 " + n), ...x.dd.map(n => "일봉 " + n)].map(n => tag("⚠ " + n, "#60a5fa")).join("")}</div></div>`;
 }
+let SLG = null, slgLoading = false, slgOpen = store.get("slgOpen", false);
+async function loadSLG(){ if(slgLoading) return; slgLoading = true; try{ const r = await fetch("scr_log.json?t=" + Date.now(), {cache:"no-store"}); if(r.ok){ SLG = await r.json(); if(state.tab === "home") render(); } }catch(e){} }
+document.addEventListener("click", e => { if(e.target.closest("[data-slg]")){ slgOpen = !slgOpen; store.set("slgOpen", slgOpen); render(); } });
+function slgHtml(){
+  if(!SLG){ loadSLG(); return ""; }
+  const rs = SLG.rows || [];
+  const st = (xs, h) => { const v = xs.map(r => r["r" + h]).filter(x => x != null); if(!v.length) return `<td style="text-align:right;color:var(--sub)">-</td>`;
+    const w = v.filter(x => x > 0).length / v.length * 100, a = v.reduce((p, q) => p + q, 0) / v.length;
+    return `<td style="text-align:right">${w.toFixed(0)}% <span style="font-size:11px;color:${fcol(a)}">${a > 0 ? "+" : ""}${a.toFixed(1)}</span><div style="font-size:10px;color:var(--sub)">${v.length}건</div></td>`; };
+  const row = (t, xs) => `<tr style="border-top:1px solid var(--line)"><td style="padding:6px 0">${esc(t)} <span style="color:var(--sub);font-size:11px">${xs.length}</span></td>${st(xs, 5)}${st(xs, 10)}${st(xs, 20)}</tr>`;
+  const groups = [["전체", rs], ["가점 0", rs.filter(r => r.pts === 0)], ["가점 1", rs.filter(r => r.pts === 1)], ["가점 2", rs.filter(r => r.pts === 2)], ["가점 3+", rs.filter(r => r.pts >= 3)]];
+  const tagset = ["RSI≤50", "거래량", "다이버전스", "상승캔들", "하락캔들", "3분기 연속 영업이익 증가", "영업이익 흑자 전환"];
+  const recent = [...rs].sort((a, b) => b.d.localeCompare(a.d)).slice(0, 15);
+  return `<div class="rpsub" data-slg="1" style="margin-top:14px;cursor:pointer">${slgOpen ? "▴" : "▾"} 📊 스크리너 신호 성과 <span style="color:var(--sub);font-weight:400;font-size:12px">· 기록 ${rs.length}건</span></div>
+    ${slgOpen ? `<div class="hdesc" style="margin:4px 0 6px">스크리너에 새로 들어온 날 종가에 샀다고 가정 · 칸마다 승률(수익 낸 비율)과 평균 수익률 · 5·10·20거래일이 지나야 집계 · 같은 종목 재진입은 20일 지나야 새 신호</div>
+      <table style="width:100%;border-collapse:collapse;font-size:12.5px"><tr style="color:var(--sub);font-size:11px"><td>구분</td><td style="text-align:right">5일</td><td style="text-align:right">10일</td><td style="text-align:right">20일</td></tr>
+      ${groups.map(([t, xs]) => row(t, xs)).join("")}
+      <tr><td colspan="4" style="padding-top:8px;color:var(--amber);font-size:12px">조건별 (해당 조건이 붙은 신호만)</td></tr>
+      ${tagset.map(t => row(t, rs.filter(r => (r.tags || []).includes(t)))).join("")}</table>
+      <div style="font-size:12px;color:var(--amber);margin:10px 0 4px">최근 신호</div>
+      ${recent.map(r => `<div style="display:flex;gap:6px;padding:5px 0;border-bottom:1px solid var(--line);font-size:12.5px"><span style="color:var(--sub);width:38px">${r.d.slice(4,6)}/${r.d.slice(6)}</span><span style="flex:1">${esc(r.n)} <span style="color:var(--sub);font-size:11px">가점 ${r.pts}</span></span><span style="color:var(--sub)">${Math.round(r.p).toLocaleString()}</span><b style="width:56px;text-align:right;color:${fcol(r.rn)}">${r.rn != null ? (r.rn > 0 ? "+" : "") + r.rn.toFixed(1) + "%" : "-"}</b></div>`).join("")}` : ""}`;
+}
 function scrHtml(){
   if(!SCR){ loadSCR(); return ""; }
   const ps = SCR.passed || [], nr = SCR.near || [];
   return `<div class="rpsub" data-scrpass="1" style="margin-top:14px;cursor:pointer">${scrPass ? "▴" : "▾"} 🔎 스크리너 통과 ${ps.length}종목 <span style="color:var(--sub);font-weight:400;font-size:12px">· 판정 ${SCR.filled}/${SCR.universe} · ${esc((SCR.generated || "").slice(5, 16).replace("T", " "))}</span></div>
     ${scrPass ? (ps.map(scrRow).join("") || `<div class="hdesc" style="margin:6px 0">${SCR.filled < SCR.universe ? "종목 데이터를 채우는 중입니다." : "오늘 조건을 통과한 종목이 없습니다."}</div>`) : ""}
     ${nr.length ? `<div data-scrnear="1" class="hdesc" style="margin:8px 0;cursor:pointer;color:var(--amber)">${scrNear ? "▴" : "▾"} 돌파 임박 ${nr.length}종목 (실적 관문 통과 · RSI가 시그널선 2pt 아래에서 상승 중)</div>${scrNear ? nr.map(scrRow).join("") : ""}` : ""}
+    ${slgHtml()}
     <div class="hdesc" style="margin:8px 0">통과 조건: 영업이익 3분기 연속 증가 또는 흑자 전환 + 주봉 RSI(14)가 시그널선(9주 평균)을 최근 2주 안에 상향 돌파 · 가점: RSI ≤ 50, 거래량 1.2배, 상승 다이버전스, 상승 캔들 · ⚠ 하락 캔들은 경고 · 시총 1000억 이상, 우선주·스팩 제외 · 수주잔고는 데이터 출처가 없어 미반영 · 가격은 하루 1회 + 장중 후보 1시간마다</div>`;
 }
 let scrPass = store.get("scrPass", true);
@@ -1615,7 +1638,7 @@ async function unlock(pw, remember){
 $("#unlockBtn").addEventListener("click", () => unlock($("#pw").value, $("#remember").checked));
 $("#pw").addEventListener("keydown", e => { if(e.key === "Enter") $("#unlockBtn").click(); });
 /* 새 버전 자동 반영: GitHub Pages가 화면 파일을 최대 10분 캐시하므로, 버전이 바뀌면 캐시를 우회해 다시 연다 */
-const APP_VERSION = "1795994414";
+const APP_VERSION = "1795995267";
 async function checkVersion(){
   try{
     const r = await fetch("version.json?t=" + Date.now(), {cache:"no-store"});
