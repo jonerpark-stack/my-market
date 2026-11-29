@@ -122,7 +122,7 @@ def run():
                 d = {"stocks": list(st)}
                 for y in st:
                     allst[y.get("itemCode")] = [y.get("itemCode"), y.get("stockName"), f(y.get("fluctuationsRatio")), f(y.get("marketValue")),
-                                                "Q" if str(y.get("sosok")) == "1" or (y.get("stockExchangeType") or {}).get("code") == "KQ" else "K", x["name"]]
+                                                "Q" if str(y.get("sosok")) == "1" or (y.get("stockExchangeType") or {}).get("code") == "KQ" else "K", x["name"], f(y.get("closePrice"))]
                 if st:
                     st = sorted(st, key=lambda y: -(f(y.get("marketValue")) or 0))[:12]
                     s["stocks"] = [{"c": y.get("itemCode"), "n": y.get("stockName"), "chg": f(y.get("fluctuationsRatio")), "mv": f(y.get("marketValue"))} for y in st]

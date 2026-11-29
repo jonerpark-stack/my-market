@@ -534,8 +534,15 @@ function chartHtml(c, y){
     ${ops ? `<div class="hdesc" style="margin-top:3px">분기 영업이익(억원): ${ops}</div>` : ""}${x.fund && x.cross ? `<div style="font-size:12px;color:var(--amber);margin-top:2px">✔ 스크리너 통과</div>` : ""}</div>`;
 }
 const watchAuto = new Set(store.get("watchAuto", [])), watchOff = new Set(store.get("watchOff", []));
+/* 관심 종목 추가 시점 기록: {코드: {d: "YYYY-MM-DD", p: 추가 시 가격}} · 빼면 삭제, 다시 넣으면 새로 시작 */
+const watchMeta = store.get("watchMeta", {});
+const todayIso = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; };
+function wmSet(c){ const y = KR && (KR.stocks || []).find(z => z[0] === c); watchMeta[c] = {d: todayIso(), p: y && y[6] || null}; store.set("watchMeta", watchMeta); }
+function wmFill(){ if(!KR) return; let ch = false; const st = {}; (KR.stocks || []).forEach(y => st[y[0]] = y);
+  for(const c of watch){ const m = watchMeta[c]; if(!m){ watchMeta[c] = {d: todayIso(), p: st[c] && st[c][6] || null}; ch = true; } else if(m.p == null && m.d === todayIso() && st[c] && st[c][6]){ m.p = st[c][6]; ch = true; } }
+  if(ch) store.set("watchMeta", watchMeta); }
 async function loadSCR(){ if(scrLoading) return; scrLoading = true; try{ const r = await fetch("screener.json?t=" + Date.now(), {cache:"no-store"}); if(r.ok){ SCR = await r.json();
-  for(const x of SCR.passed || []) if(!watch.includes(x.c) && !watchOff.has(x.c)){ watch.push(x.c); watchAuto.add(x.c); }
+  for(const x of SCR.passed || []) if(!watch.includes(x.c) && !watchOff.has(x.c)){ watch.push(x.c); watchAuto.add(x.c); wmSet(x.c); }
   store.set("watch", watch); store.set("watchAuto", [...watchAuto]); if(state.tab === "home") render(); } }catch(e){} }
 function scrRow(x){
   const tag = (t, c) => `<span style="font-size:11px;border:1px solid ${c};color:${c};border-radius:4px;padding:0 4px;margin:2px 3px 0 0;display:inline-block">${esc(t)}</span>`;
@@ -559,6 +566,7 @@ function watchHtml(){
   if(!KR){ loadKR(); return `<div class="hdesc" style="margin:10px 0">불러오는 중…</div>`; }
   if(!DART) loadDart(); if(!RP) loadRP();
   const st = {}; (KR.stocks || []).forEach(y => st[y[0]] = y);
+  wmFill();
   const ordered = [...watch.filter(c => !watchAuto.has(c)), ...watch.filter(c => watchAuto.has(c))];   // 직접 추가(추가 순서) → 스크리너 자동
   const rows = ordered.map(c => st[c]).filter(Boolean).map(y => {
     const ds = DART ? DART.items.filter(x => x.code === y[0]) : [], rs = RP ? (RP.items || []).filter(x => (x.target || "").includes(y[1]) || (x.title || "").includes(y[1])) : [];
@@ -567,8 +575,8 @@ function watchHtml(){
     return `<div style="border-bottom:1px solid var(--line);${sx ? "border-left:3px solid var(--amber);padding-left:7px;background:rgba(255,179,0,.06)" : ""}"><div data-wopen="${y[0]}" style="display:flex;align-items:center;gap:8px;padding:9px 0;cursor:pointer">
       <div style="flex:1;min-width:0"><b>${esc(y[1])}</b>${sx ? ` <span style="font-size:10.5px;background:var(--amber);color:#111;border-radius:3px;padding:0 4px">스크리너${auto ? " 자동" : ""}</span>` : ""} <span style="color:var(--sub);font-size:11.5px">${y[0]} · ${esc(SEC2GRP[y[5]] || y[5] || "")}</span>
       <div style="font-size:11.5px;color:var(--sub);margin-top:2px">${ds.length ? `<span style="color:var(--amber)">공시 ${ds.length}</span> · ` : ""}${rs.length ? `<span style="color:var(--amber)">리포트 ${rs.length}</span> · ` : ""}시총 ${y[3] >= 10000 ? (y[3] / 10000).toFixed(1) + "조" : Math.round(y[3]).toLocaleString() + "억"}</div></div>
-      <b style="color:${fcol(y[2])}">${sgnp(y[2])}</b><button class="rpb" data-wdel="${y[0]}" aria-label="삭제" style="width:28px;height:28px;font-size:13px">✕</button></div>
-      ${open ? `<div style="padding:0 0 10px 8px;border-left:2px solid var(--amber);margin-bottom:8px">${chartHtml(y[0], y)}
+      ${wmRet(y)}<b style="color:${fcol(y[2])}">${sgnp(y[2])}</b><button class="rpb" data-wdel="${y[0]}" aria-label="삭제" style="width:28px;height:28px;font-size:13px">✕</button></div>
+      ${open ? `<div style="padding:0 0 10px 8px;border-left:2px solid var(--amber);margin-bottom:8px">${watchMeta[y[0]] && watchMeta[y[0]].p && y[6] ? `<div style="font-size:12.5px;margin:2px 0 6px">📌 ${watchMeta[y[0]].d} 추가 · ${Math.round(watchMeta[y[0]].p).toLocaleString()}원 → 현재 ${Math.round(y[6]).toLocaleString()}원</div>` : ""}${chartHtml(y[0], y)}
         ${ds.slice(0, 6).map(x => `<a data-dart="${x.rno}" href="#" style="display:block;font-size:12.5px;color:var(--ink);text-decoration:none;padding:3px 0">📄 ${x.dt.slice(4,6)}/${x.dt.slice(6)} ${esc(x.nm)}${dartSummary(x) ? ` <span style="color:var(--sub)">· ${dartSummary(x)}</span>` : ""}</a>`).join("") || `<div class="hdesc">최근 30일 주요 공시 없음</div>`}
         ${rs.slice(0, 5).map(x => `<div data-rp="${x.id}" style="font-size:12.5px;padding:3px 0;cursor:pointer">📑 ${esc(x.broker || "")} · ${esc(x.title || "")}</div>`).join("")}
         <div style="margin:6px 0"><button class="act" data-tv="${y[0]}" style="padding:6px 10px">📊 ${tvOpen === y[0] ? "차트 닫기" : "차트 보기"}</button></div>
@@ -628,15 +636,21 @@ document.addEventListener("click", e => {
   const t = e.target.closest("[data-tv]"); if(t){ tvOpen = tvOpen === t.dataset.tv ? null : t.dataset.tv; render(); return; }
   const v = e.target.closest("[data-tviv]"); if(v){ tvIv = v.dataset.tviv; store.set("tvIv2", tvIv); render(); }
 });
+function wmRet(y){
+  const m = watchMeta[y[0]]; if(!m || !m.p || !y[6]) return m ? `<span style="font-size:11px;color:var(--sub);text-align:right;line-height:1.3">${m.d.slice(5).replace("-", "/")}~<br>오늘부터</span>` : "";
+  const r = (y[6] / m.p - 1) * 100, days = Math.round((new Date(todayIso()) - new Date(m.d)) / 864e5);
+  return `<span style="font-size:11px;text-align:right;line-height:1.3"><span style="color:var(--sub)">${m.d.slice(5).replace("-", "/")}~ ${days}일</span><br><b style="font-size:13px;color:${fcol(r)}">${r > 0 ? "+" : ""}${r.toFixed(1)}%</b></span>`;
+}
 function wsugHtml(sug){ return sug.map(y => `<div data-wadd="${y[0]}" style="display:flex;gap:8px;padding:8px 6px;border-bottom:1px solid var(--line);cursor:pointer;font-size:13.5px"><span style="flex:1">${esc(y[1])} <span style="color:var(--sub);font-size:11.5px">${y[0]} · ${y[4] === "K" ? "KOSPI" : "KOSDAQ"}</span></span><span style="color:var(--amber)">＋ 추가</span></div>`).join(""); }
 document.addEventListener("input", e => { if(e.target.id === "wq"){ wq = e.target.value; const q = wq.trim().toLowerCase();
   $("#wsug").innerHTML = wsugHtml(q && KR ? (KR.stocks || []).filter(y => y[1].toLowerCase().includes(q) || y[0].includes(q)).slice(0, 6) : []); } });
 document.addEventListener("click", e => {
   const a = e.target.closest("[data-wadd]"); if(a){ const c = a.dataset.wadd;
+    if(!watch.includes(c)) wmSet(c);
     watch = watch.filter(x => x !== c); watch.push(c);   // 직접 추가: 자동 목록에 있던 종목도 내 목록 맨 아래로
     if(watchAuto.has(c)){ watchAuto.delete(c); store.set("watchAuto", [...watchAuto]); }
     store.set("watch", watch); wq = ""; render(); return; }
-  const d = e.target.closest("[data-wdel]"); if(d){ e.stopPropagation(); watch = watch.filter(c => c !== d.dataset.wdel); store.set("watch", watch); if(watchAuto.has(d.dataset.wdel)){ watchAuto.delete(d.dataset.wdel); watchOff.add(d.dataset.wdel); store.set("watchAuto", [...watchAuto]); store.set("watchOff", [...watchOff]); } render(); return; }
+  const d = e.target.closest("[data-wdel]"); if(d){ e.stopPropagation(); watch = watch.filter(c => c !== d.dataset.wdel); store.set("watch", watch); delete watchMeta[d.dataset.wdel]; store.set("watchMeta", watchMeta); if(watchAuto.has(d.dataset.wdel)){ watchAuto.delete(d.dataset.wdel); watchOff.add(d.dataset.wdel); store.set("watchAuto", [...watchAuto]); store.set("watchOff", [...watchOff]); } render(); return; }
   const o = e.target.closest("[data-wopen]"); if(o){ wOpen = wOpen === o.dataset.wopen ? null : o.dataset.wopen; render(); }
 });
 function dashHtml(){
@@ -1601,7 +1615,7 @@ async function unlock(pw, remember){
 $("#unlockBtn").addEventListener("click", () => unlock($("#pw").value, $("#remember").checked));
 $("#pw").addEventListener("keydown", e => { if(e.key === "Enter") $("#unlockBtn").click(); });
 /* 새 버전 자동 반영: GitHub Pages가 화면 파일을 최대 10분 캐시하므로, 버전이 바뀌면 캐시를 우회해 다시 연다 */
-const APP_VERSION = "1795988152";
+const APP_VERSION = "1795994414";
 async function checkVersion(){
   try{
     const r = await fetch("version.json?t=" + Date.now(), {cache:"no-store"});
