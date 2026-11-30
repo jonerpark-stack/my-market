@@ -1040,6 +1040,13 @@ const GRP = {"반도체":["반도체와반도체장비"],"IT·전자부품":["�
   "운송·물류":["항공사","해운사","항공화물운송과물류","도로와철도운송","운송인프라"],"유통·음식료":["식품","음료","담배","식품과기본식료품소매","백화점과일반상점","인터넷과카탈로그소매","전문소매"],
   "화장품·소비재":["화장품","섬유,의류,신발,호화품","가정용품","가정용기기와용품","가구","레저용장비와제품","호텔,레스토랑,레저","교육서비스","다각화된소비자서비스"]};
 const SEC2GRP = {}; for(const [g, xs] of Object.entries(GRP)) xs.forEach(x => SEC2GRP[x] = g);
+let US = null, usLoading = false, hmSess = "reg";
+async function loadUS(){ if(usLoading) return; usLoading = true; try{ const r = await fetch("usmap.json?t=" + Date.now(), {cache:"no-store"}); if(r.ok){ US = await r.json(); if(state.win === "pg") render(); } }catch(e){} }
+const SI = {pre: 4, reg: 5, post: 6};
+function hmStocks(){   // [코드, 이름, 등락률, 시총, 시장, 업종, 가격]
+  if(hmMkt === "US") return US ? US.stocks.map(y => [y[0], y[1], y[SI[hmSess]], y[2], "US", y[3]]).filter(y => y[2] != null) : [];
+  return (KR.stocks || []).filter(y => y[4] === hmMkt && y[3]);
+}
 let hmZoom = 1, hmMkt = store.get("hmMkt", "K"), hmEq = false, hmGreen = store.get("hmGreen2", true), hmQ = "", hmPick = null;
 function squarify(items, x, y, w, h){   // items: [{v,...}] 큰 순서 → 각 item에 x,y,w,h 부여
   const out = [], tot = items.reduce((a, b) => a + b.v, 0); if(!tot || w <= 0 || h <= 0) return out;
@@ -1064,10 +1071,14 @@ function hmColor(c){
 function heatHtml(){
   if(!KR){ loadKR(); return `<div class="empty">불러오는 중…</div>`; }
   const btn = (attr, v, cur, t) => `<button class="act" ${attr}="${v}" style="padding:7px 10px;${cur ? "color:#111;background:var(--amber);border-color:var(--amber)" : ""}">${t}</button>`;
-  let h = `<div style="display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 8px">${btn("data-hmk", "K", hmMkt === "K" && heatSort !== "rs", "KOSPI")}${btn("data-hmk", "Q", hmMkt === "Q" && heatSort !== "rs", "KOSDAQ")}${btn("data-hsort", "rs", heatSort === "rs", "업종 상대강도")}</div>`;
+  let h = `<div style="display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 8px">${btn("data-hmk", "K", hmMkt === "K" && heatSort !== "rs", "KOSPI")}${btn("data-hmk", "Q", hmMkt === "Q" && heatSort !== "rs", "KOSDAQ")}${btn("data-hmk", "US", hmMkt === "US" && heatSort !== "rs", "🇺🇸 미국")}${btn("data-hsort", "rs", heatSort === "rs", "업종 상대강도")}</div>`;
   if(heatSort === "rs") return h + rsHtml([...(KR.sectors || [])]);
-  const all = (KR.stocks || []).filter(y => y[4] === hmMkt && y[3]);
-  if(!all.length) return h + `<div class="empty">종목 데이터를 받아오는 중입니다 (10분 내).</div>`;
+  if(hmMkt === "US"){ if(!US){ loadUS(); return h + `<div class="empty">불러오는 중…</div>`; }
+    const sb = (v, t) => btn("data-hss", v, hmSess === v, t);
+    h += `<div style="display:flex;gap:6px;margin:-2px 0 8px">${sb("pre", "프리장")}${sb("reg", "본장")}${sb("post", "애프터")}</div>
+      <div class="hdesc" style="margin-bottom:8px">${hmSess === "pre" ? `프리장 ${esc(US.pred || "")} (미 동부 04:00~09:30) · 전일 본장 종가 대비 · 데이장(주간거래)은 무료 데이터가 없어 미포함` : hmSess === "reg" ? `본장 ${esc(US.regd)} (09:30~16:00) · 전일 종가 대비` : `애프터 ${esc(US.regd)} (16:00~20:00) · 당일 본장 종가 대비`}</div>`; }
+  const all = hmStocks();
+  if(!all.length) return h + `<div class="empty">${hmMkt === "US" ? "이 세션 데이터가 아직 없습니다." : "종목 데이터를 받아오는 중입니다 (10분 내)."}</div>`;
   const top = all.slice(0, 200), sum = top.reduce((a, y) => a + y[3], 0);
   const wavg = top.reduce((a, y) => a + (y[2] || 0) * y[3], 0) / sum, avg = top.reduce((a, y) => a + (y[2] || 0), 0) / top.length;
   const up = top.filter(y => y[2] > 0).length, dn = top.filter(y => y[2] < 0).length;
@@ -1075,32 +1086,32 @@ function heatHtml(){
     ${btn("data-hmeq", "1", hmEq, "동일가중")}<button class="act" data-hmg="1" style="padding:7px 10px" aria-label="색 바꾸기">◐</button></div>
     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;font-size:12px;margin-bottom:8px">
     ${[["구성", top.length + "종목"], ["시총가중", `<span style="color:${hmColor(wavg)}">${sgnp(wavg)}</span>`], ["단순평균", `<span style="color:${hmColor(avg)}">${sgnp(avg)}</span>`],
-       ["상승", `<span style="color:${hmColor(3)}">${up}</span>`], ["하락", `<span style="color:${hmColor(-3)}">${dn}</span>`], ["시총 합계", Math.round(sum / 10000).toLocaleString() + "조"]]
+       ["상승", `<span style="color:${hmColor(3)}">${up}</span>`], ["하락", `<span style="color:${hmColor(-3)}">${dn}</span>`], ["시총 합계", hmMkt === "US" ? "$" + (sum / 1e4).toFixed(1) + "T" : Math.round(sum / 10000).toLocaleString() + "조"]]
       .map(([k, v]) => `<div style="border:1px solid var(--line);border-radius:5px;padding:5px 7px"><div style="color:var(--sub)">${k}</div><div style="font-weight:700;font-size:14px">${v}</div></div>`).join("")}</div>
     <div id="hmpick">${hmPickHtml()}</div>
     <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">${[1, 2, 3].map(z => `<button class="act" data-hmz="${z}" style="padding:4px 10px;font-size:12px;${hmZoom === z ? "color:#111;background:var(--amber);border-color:var(--amber)" : ""}">${z === 1 ? "기본" : z + "배"}</button>`).join("")}<span class="hdesc">확대하면 작은 종목 이름까지 보임 · 상하좌우로 밀어서 이동</span></div>
     <div id="hmwrap" class="noswipe" style="overflow:auto;-webkit-overflow-scrolling:touch;max-height:${hmZoom > 1 ? "75vh" : "none"};margin-bottom:8px;border-radius:4px"><div id="hmap" style="position:relative"></div></div>
     <div style="display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--sub);margin-bottom:10px"><div style="display:flex">${[-3,-2,-1,0,1,2,3].map(c => `<span style="width:20px;height:10px;background:${hmColor(c)}"></span>`).join("")}</div>-3% · 0 · +3% 포화 · 1일 · ${esc((KR.generated || "").slice(11, 16))} 기준</div>
-    <div class="hdesc" style="margin-bottom:12px">시총 상위 200종목 · 칸 크기 = ${hmEq ? "동일" : "시가총액"} · 업종은 네이버 분류를 묶은 것 · 칸을 누르면 종목 정보 · 1주·1개월 등 기간 수익률은 아직 없음</div>`;
+    <div class="hdesc" style="margin-bottom:12px">시총 상위 200종목 · 칸 크기 = ${hmEq ? "동일" : "시가총액"} · 업종은 ${hmMkt === "US" ? "Nasdaq 분류 · 출처 Nasdaq·Yahoo" : "네이버 분류를 묶은 것"} · 칸을 누르면 종목 정보 · 1주·1개월 등 기간 수익률은 아직 없음</div>`;
   setTimeout(drawHmap, 0);
   return h;
 }
 function hmPickHtml(){
-  const q = hmQ.trim().toLowerCase(), st = KR && KR.stocks || [];
+  const q = hmQ.trim().toLowerCase(), st = hmMkt === "US" ? hmStocks() : KR && KR.stocks || [];
   const y = hmPick ? st.find(z => z[0] === hmPick) : q ? st.find(z => z[1].toLowerCase().includes(q) || z[0].includes(q)) : null;
   if(!y) return q ? `<div class="hdesc" style="margin-bottom:8px">검색 결과 없음</div>` : "";
-  const inMap = (KR.stocks || []).filter(z => z[4] === y[4] && z[3]).slice(0, 200).some(z => z[0] === y[0]);
-  return `<a href="https://m.stock.naver.com/domestic/stock/${y[0]}" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:8px;border:1px solid var(--amber);border-radius:6px;padding:8px 10px;margin-bottom:8px;color:var(--ink);text-decoration:none">
-    <div style="flex:1"><b>${esc(y[1])}</b> <span style="color:var(--sub);font-size:12px">${y[0]} · ${y[4] === "K" ? "KOSPI" : "KOSDAQ"} · ${esc(SEC2GRP[y[5]] || y[5] || "")}</span>
-    <div style="font-size:12px;color:var(--sub);margin-top:2px">시총 ${y[3] >= 10000 ? (y[3] / 10000).toFixed(1) + "조" : Math.round(y[3]).toLocaleString() + "억"}${inMap ? "" : " · 상위 200 밖 (지도에 없음)"}</div></div>
+  const inMap = hmMkt === "US" || (KR.stocks || []).filter(z => z[4] === y[4] && z[3]).slice(0, 200).some(z => z[0] === y[0]);
+  return `<a href="${y[4] === "US" ? `https://m.stock.naver.com/worldstock/stock/${y[0]}.O` : `https://m.stock.naver.com/domestic/stock/${y[0]}`}" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:8px;border:1px solid var(--amber);border-radius:6px;padding:8px 10px;margin-bottom:8px;color:var(--ink);text-decoration:none">
+    <div style="flex:1"><b>${esc(y[1])}</b> <span style="color:var(--sub);font-size:12px">${y[0]} · ${y[4] === "K" ? "KOSPI" : y[4] === "Q" ? "KOSDAQ" : "미국"} · ${esc(y[4] === "US" ? y[5] : SEC2GRP[y[5]] || y[5] || "")}</span>
+    <div style="font-size:12px;color:var(--sub);margin-top:2px">시총 ${y[4] === "US" ? "$" + (y[3] / 10).toFixed(1) + "B" : y[3] >= 10000 ? (y[3] / 10000).toFixed(1) + "조" : Math.round(y[3]).toLocaleString() + "억"}${inMap ? "" : " · 상위 200 밖 (지도에 없음)"}</div></div>
     <div style="font-size:17px;font-weight:800;color:${hmColor(y[2] * 3)}">${sgnp(y[2])}</div><span style="color:var(--sub)">›</span></a>`;
 }
 function drawHmap(){
   const box = document.getElementById("hmap"); if(!box || !KR) return;
   const W0 = document.getElementById("hmwrap").clientWidth, W = W0 * hmZoom, H = Math.round(W0 * 1.75) * hmZoom, q = hmQ.trim().toLowerCase();
   box.style.width = W + "px";
-  const top = (KR.stocks || []).filter(y => y[4] === hmMkt && y[3]).slice(0, 200);
-  const g = {}; top.forEach(y => { const k = SEC2GRP[y[5]] || "지주·기타"; (g[k] = g[k] || []).push(y); });
+  const top = hmStocks().slice(0, 200);
+  const g = {}; top.forEach(y => { const k = hmMkt === "US" ? y[5] : SEC2GRP[y[5]] || "지주·기타"; (g[k] = g[k] || []).push(y); });
   const val = y => hmEq ? 1 : y[3];
   const groups = Object.entries(g).map(([k, ys]) => ({k, ys, v: ys.reduce((a, y) => a + val(y), 0)})).sort((a, b) => b.v - a.v);
   let html = "";
@@ -1121,6 +1132,7 @@ function drawHmap(){
 }
 document.addEventListener("click", e => {
   const c = e.target.closest("[data-hm]"); if(c){ hmPick = hmPick === c.dataset.hm ? null : c.dataset.hm; $("#hmpick").innerHTML = hmPickHtml(); drawHmap(); return; }
+  const ss = e.target.closest("[data-hss]"); if(ss){ hmSess = ss.dataset.hss; hmPick = null; render(); return; }
   const k = e.target.closest("[data-hmk]"); if(k){ hmMkt = k.dataset.hmk; store.set("hmMkt", hmMkt); heatSort = "mv"; hmPick = null; render(); return; }
   const z = e.target.closest("[data-hmz]"); if(z){ hmZoom = +z.dataset.hmz; render(); return; }
   if(e.target.closest("[data-hmeq]")){ hmEq = !hmEq; render(); return; }
@@ -1648,7 +1660,7 @@ async function unlock(pw, remember){
 $("#unlockBtn").addEventListener("click", () => unlock($("#pw").value, $("#remember").checked));
 $("#pw").addEventListener("keydown", e => { if(e.key === "Enter") $("#unlockBtn").click(); });
 /* 새 버전 자동 반영: GitHub Pages가 화면 파일을 최대 10분 캐시하므로, 버전이 바뀌면 캐시를 우회해 다시 연다 */
-const APP_VERSION = "1796024769";
+const APP_VERSION = "1796043166";
 async function checkVersion(){
   try{
     const r = await fetch("version.json?t=" + Date.now(), {cache:"no-store"});

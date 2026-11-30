@@ -1,4 +1,0 @@
-echo "=== nasdaq"; curl -s -m 25 -A "Mozilla/5.0" -H "Accept: application/json" "https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=3&exchange=NASDAQ&download=true" | head -c 900; echo
-echo "=== yahoo"; curl -s -m 20 -A "Mozilla/5.0" "https://query1.finance.yahoo.com/v8/finance/chart/AAPL?range=2d&interval=5m&includePrePost=true" | python3 -c "
-import json,sys,datetime as dt;r=json.load(sys.stdin)['chart']['result'][0];m=r['meta'];print({k:m.get(k) for k in ('regularMarketPrice','chartPreviousClose','previousClose','currentTradingPeriod')});ts=r['timestamp'];c=r['indicators']['quote'][0]['close'];print(len(ts),[ (dt.datetime.utcfromtimestamp(t).strftime('%m-%d %H:%M'),x) for t,x in list(zip(ts,c))[-3:]])"
-echo "=== spark"; curl -s -m 20 -A "Mozilla/5.0" "https://query1.finance.yahoo.com/v7/finance/spark?symbols=AAPL,MSFT&range=1d&interval=5m&includePrePost=true" | head -c 400; echo
