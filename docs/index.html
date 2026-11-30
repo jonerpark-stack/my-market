@@ -502,7 +502,7 @@ const HOME_SECTIONS = [
     ["rates", "금리 · 환율 보드", "원/달러 · 미 2Y/10Y · 국고채 3Y · 장단기 금리차"],
     ["earn", "잠정실적 · 어닝 서프라이즈", "잠정실적 공시와 전년 대비 증감"],
     ["cal", "한미 이벤트 캘린더", "실적 발표 · FOMC · 금통위 · 휴장일 · 지수 변경"],
-    ["heat", "히트맵 (한국·미국)", "KOSPI · KOSDAQ · 미국 시총 상위 · 프리장/본장/애프터"],
+    ["heat", "한국 히트맵", "KOSPI · KOSDAQ 섹터별 등락"],
     ["fg", "공포 · 탐욕 지수", "미국 CNN F&G · 한국 과열도"]]],
   ["kr", "한국 수급", [
     ["flow", "외국인 · 기관 수급", "시장 · 업종별 일별 순매수"],
@@ -513,12 +513,13 @@ const HOME_SECTIONS = [
     ["dilute", "희석 경보판", "유상증자 · CB · BW 발행 공시"],
     ["rebal", "지수 정기변경", "KOSPI200 · KOSDAQ150 편입 · 편출 예상"]]],
   ["us", "미국 수급", [
+    ["usheat", "미국 히트맵", "시총 상위 200 · 프리장 / 본장 / 애프터"],
     ["guru", "GURU 포트폴리오", "유명 투자자 13F · 정치인 매매 공시"],
     ["active", "US ACTIVE ETF", "ARK 등 액티브 ETF 일별 매매"],
     ["squeeze", "SHORT SQUEEZE", "공매도 잔고 · 숏커버 일수 · 스퀴즈 점수"],
     ["reddit", "REDDIT ISSUE", "Reddit 화제 종목 · 서학개미 관심"]]]
 ];
-const LIVE = {tg: "telegram", squeeze: "sq", insider: 1, buyback: 1, dilute: 1, earn: 1, heat: 1, flow: 1, rates: 1, fg: 1, reddit: 1, cal: 1, guru: 1};
+const LIVE = {tg: "telegram", squeeze: "sq", insider: 1, buyback: 1, dilute: 1, earn: 1, heat: 1, flow: 1, rates: 1, fg: 1, reddit: 1, cal: 1, guru: 1, usheat: 1};
 let watch = store.get("watch", []), wq = "", wOpen = null, SCR = null, scrLoading = false, scrNear = false, SCA = null, scaLoading = false;
 async function loadSCA(){ if(scaLoading) return; scaLoading = true; try{ const r = await fetch("scr_all.json?t=" + Date.now(), {cache:"no-store"}); if(r.ok){ SCA = await r.json(); if(state.tab === "home") render(); } }catch(e){} }
 function chartHtml(c, y){
@@ -928,6 +929,7 @@ const WHEN = {
   rates: ["환율·미 국채금리가 급변할 때, 외국인 수급이 갑자기 바뀔 때", "원/달러 급등(원화 약세)과 미 10년물 급등이 겹치면 외국인 매도·성장주 약세 압력. 장단기 금리차 역전→정상화는 경기 국면 전환 신호로 읽음", "매일"],
   earn: ["실적 시즌, 또는 주가가 실적 기대만으로 많이 오른 종목을 볼 때", "잠정실적이 기대를 크게 웃돌면 이후 이익 추정 상향 → 추세 지속 가능성. 매출은 늘었는데 영업이익이 줄면 마진 악화 경고", "공시 즉시"],
   cal: ["FOMC·CPI·대형주 실적 같은 이벤트를 앞두고 비중을 정할 때", "큰 이벤트 직전엔 변동성이 커지므로 신규 매수를 미루거나 분할. 지수 정기변경일 전후엔 편입 종목 수급 왜곡이 생김", "평일 2회"],
+  usheat: ["미국 장 전후로 어느 섹터·종목이 움직였는지 볼 때, 다음 날 한국 관련 업종을 가늠할 때", "프리장은 뉴스 반응, 본장은 실제 수급, 애프터는 장 마감 후 실적 발표 반응. 프리장·애프터 급등락은 거래량이 적어 본장에서 뒤집히는 경우도 많음", "약 1시간"],
   heat: ["지수는 오르는데 내 종목은 안 오를 때, 주도 업종이 바뀌는 것 같을 때", "특정 업종만 빨간 '쏠림 장'인지, 전반이 오르는 '확산 장'인지 구분. 주도 업종이 바뀌는 첫 신호를 잡는 데 유용", "장중 1시간"],
   fg: ["급등·급락으로 판단이 흔들릴 때, 비중을 늘릴지 줄일지 고민될 때", "극단적 공포(25 이하)는 역발상 매수 후보 구간, 극단적 탐욕·과열(75 이상)은 추격 매수 자제·비중 축소 구간. 단 극단값은 오래 지속될 수 있어 타이밍 도구가 아닌 분위기 점검용", "매일"],
   flow: ["지수 방향이 애매할 때, 대형주 비중을 정할 때", "외국인이 며칠 연속 순매수하는 업종은 추세가 이어지는 경우가 많음. 외국인 매도 + 개인 매수 조합은 지수 고점권 경고로 자주 해석됨", "매일"],
@@ -1071,7 +1073,7 @@ function hmColor(c){
 function heatHtml(){
   if(!KR){ loadKR(); return `<div class="empty">불러오는 중…</div>`; }
   const btn = (attr, v, cur, t) => `<button class="act" ${attr}="${v}" style="padding:7px 10px;${cur ? "color:#111;background:var(--amber);border-color:var(--amber)" : ""}">${t}</button>`;
-  let h = `<div style="display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 8px">${btn("data-hmk", "K", hmMkt === "K" && heatSort !== "rs", "KOSPI")}${btn("data-hmk", "Q", hmMkt === "Q" && heatSort !== "rs", "KOSDAQ")}${btn("data-hmk", "US", hmMkt === "US" && heatSort !== "rs", "🇺🇸 미국")}${btn("data-hsort", "rs", heatSort === "rs", "업종 상대강도")}</div>`;
+  let h = `<div style="display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 8px">${btn("data-hmk", "K", hmMkt === "K" && heatSort !== "rs", "KOSPI")}${btn("data-hmk", "Q", hmMkt === "Q" && heatSort !== "rs", "KOSDAQ")}${btn("data-hsort", "rs", heatSort === "rs", "업종 상대강도")}</div>`;
   if(heatSort === "rs") return h + rsHtml([...(KR.sectors || [])]);
   if(hmMkt === "US"){ if(!US){ loadUS(); return h + `<div class="empty">불러오는 중…</div>`; }
     const sb = (v, t) => btn("data-hss", v, hmSess === v, t);
@@ -1133,7 +1135,7 @@ function drawHmap(){
 document.addEventListener("click", e => {
   const c = e.target.closest("[data-hm]"); if(c){ hmPick = hmPick === c.dataset.hm ? null : c.dataset.hm; $("#hmpick").innerHTML = hmPickHtml(); drawHmap(); return; }
   const ss = e.target.closest("[data-hss]"); if(ss){ hmSess = ss.dataset.hss; hmPick = null; render(); return; }
-  const k = e.target.closest("[data-hmk]"); if(k){ hmMkt = k.dataset.hmk; store.set("hmMkt", hmMkt); heatSort = "mv"; hmPick = null; render(); return; }
+  const k = e.target.closest("[data-hmk]"); if(k){ hmMkt = k.dataset.hmk; if(hmMkt !== "US") store.set("hmMkt", hmMkt); heatSort = "mv"; hmPick = null; render(); return; }
   const z = e.target.closest("[data-hmz]"); if(z){ hmZoom = +z.dataset.hmz; render(); return; }
   if(e.target.closest("[data-hmeq]")){ hmEq = !hmEq; render(); return; }
   if(e.target.closest("[data-hmg]")){ hmGreen = !hmGreen; store.set("hmGreen2", hmGreen); render(); return; }
@@ -1342,6 +1344,10 @@ function pageHtml(){
   if(pgId === "reddit"){ const w = WHEN[pgId] || []; return (w.length ? `<div class="huse" style="margin-top:10px"><b>언제 보나</b>${esc(w[0])}</div><div class="huse"><b>어떻게 읽나</b>${esc(w[1])}</div>` : "") + redditHtml(); }
   if(pgId === "fg"){ const w = WHEN[pgId] || []; return (w.length ? `<div class="huse" style="margin-top:10px"><b>언제 보나</b>${esc(w[0])}</div><div class="huse"><b>어떻게 읽나</b>${esc(w[1])}</div>` : "") + fgHtml(); }
   if(pgId === "rates"){ const w = WHEN[pgId] || []; return (w.length ? `<div class="huse" style="margin-top:10px"><b>언제 보나</b>${esc(w[0])}</div><div class="huse"><b>어떻게 읽나</b>${esc(w[1])}</div>` : "") + ratesHtml(); }
+  if(pgId === "usheat"){ const w = WHEN[pgId] || []; const keep = hmMkt; hmMkt = "US"; heatSort = "mv";
+    const h = (w.length ? `<div class="huse" style="margin-top:10px"><b>언제 보나</b>${esc(w[0])}</div><div class="huse"><b>어떻게 읽나</b>${esc(w[1])}</div>` : "") + heatHtml().replace(/<div style="display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 8px">[\s\S]*?<\/div>/, "<div style='height:10px'></div>");
+    return h; }
+  if(pgId === "heat" && hmMkt === "US") hmMkt = store.get("hmMkt", "K") === "US" ? "K" : store.get("hmMkt", "K");
   if(pgId === "heat" || pgId === "flow"){ const w = WHEN[pgId] || [];
     return (w.length ? `<div class="huse" style="margin-top:10px"><b>언제 보나</b>${esc(w[0])}</div><div class="huse"><b>어떻게 읽나</b>${esc(w[1])}</div>` : "") + (pgId === "heat" ? heatHtml() : flowHtml()); }
   if(["insider","buyback","dilute","earn"].includes(pgId)){ const w = WHEN[pgId] || [];
@@ -1660,7 +1666,7 @@ async function unlock(pw, remember){
 $("#unlockBtn").addEventListener("click", () => unlock($("#pw").value, $("#remember").checked));
 $("#pw").addEventListener("keydown", e => { if(e.key === "Enter") $("#unlockBtn").click(); });
 /* 새 버전 자동 반영: GitHub Pages가 화면 파일을 최대 10분 캐시하므로, 버전이 바뀌면 캐시를 우회해 다시 연다 */
-const APP_VERSION = "1796043405";
+const APP_VERSION = "1796043508";
 async function checkVersion(){
   try{
     const r = await fetch("version.json?t=" + Date.now(), {cache:"no-store"});
