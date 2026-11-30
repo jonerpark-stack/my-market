@@ -43,7 +43,7 @@ def run():
             _, dd = yahoo(sym, "1mo")
             kclose = dt.datetime.now(KST).replace(hour=15, minute=30, second=0, microsecond=0)
             if dt.datetime.now(KST) < kclose: kclose -= dt.timedelta(days=1)
-            base_pts = [(t, c) for t, c in intra if t <= kclose.timestamp() - 9 * 3600]   # 한국 장 시작(09:00) 이전에 끝난 직전 해외 가격
+            base_pts = [(t, c) for t, c in intra if t <= kclose.timestamp() - 6.5 * 3600]   # 한국 장 시작(09:00) 이전의 마지막 해외 가격
             if not base_pts or not intra: print("[NIGHT] 해외 가격 부족", name); continue
             bt, base = base_pts[-1]; last_t, last = intra[-1]
             if last_t <= kclose.timestamp(): print("[NIGHT] 한국 마감 뒤 해외 거래 아직 없음", name)
