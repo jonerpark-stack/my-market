@@ -1,9 +1,4 @@
-for u in \
- "https://m.stock.naver.com/api/index/FUT/basic" \
- "https://m.stock.naver.com/api/index/FUT/price?pageSize=3&page=1" \
- "https://polling.finance.naver.com/api/realtime/domestic/index/FUT" \
- "https://polling.finance.naver.com/api/realtime/domestic/futures/FUT" \
- "https://m.stock.naver.com/front-api/futures/night?category=KOSPI200" \
- "https://query1.finance.yahoo.com/v7/finance/spark?symbols=SKHY,SMSN.IL,005930.KS&range=1d&interval=5m&includePrePost=true" ; do
- echo "=== $u"; curl -s -m 15 -A "Mozilla/5.0" "$u" | head -c 700; echo; done
-echo "=== naver fut page"; curl -s -m 15 -A "Mozilla/5.0" "https://m.stock.naver.com/domestic/index/FUT/total" | grep -oE '"[a-zA-Z/._-]*api[^"]{0,80}"' | sort -u | head -20
+for s in SKHY SMSN.IL "KRW=X"; do echo "=== $s"; curl -s -m 15 -A "Mozilla/5.0" "https://query1.finance.yahoo.com/v8/finance/chart/$s?range=1mo&interval=1d" | python3 -c "
+import json,sys,datetime as dt
+r=json.load(sys.stdin)['chart']['result'][0];m=r['meta'];print(m.get('longName'),m.get('exchangeName'),m.get('currency'),m.get('regularMarketPrice'),m.get('regularMarketTime'))
+print([(dt.datetime.utcfromtimestamp(t).strftime('%m%d'),round(c,2)) for t,c in zip(r['timestamp'],r['indicators']['quote'][0]['close']) if c][-6:])" 2>&1 | tail -3; done
