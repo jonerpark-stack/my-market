@@ -62,10 +62,13 @@ def run():
         # 한국 장 마감(15:30 KST) 직전 가격 대비
         kclose = dt.datetime.now(KST).replace(hour=15, minute=30, second=0, microsecond=0)
         if dt.datetime.now(KST) < kclose: kclose -= dt.timedelta(days=1)
-        base = [c for t, c in intra if t <= kclose.timestamp()]
+        base = [c for t, c in intra if t <= kclose.timestamp() - 6.5 * 3600]   # 한국 장 시작 전 마지막 EWY 가격
+        try: kchg = float(json.load(open(os.path.join(ROOT, "docs", "krmkt.json"), encoding="utf-8"))["idx"]["KOSPI"]["chg"]) / 100
+        except Exception: kchg = 0.0
         if base and intra:
-            out["ewy"] = {"last": round(intra[-1][1], 2), "base": round(base[-1], 2), "chg": round((intra[-1][1] / base[-1] - 1) * 100, 2),
-                          "at": dt.datetime.fromtimestamp(intra[-1][0], KST).strftime("%m/%d %H:%M")}
+            e = intra[-1][1] / base[-1] - 1
+            out["ewy"] = {"last": round(intra[-1][1], 2), "base": round(base[-1], 2), "ovs_chg": round(e * 100, 2), "kr_chg": round(kchg * 100, 2),
+                          "chg": round(((1 + e) / (1 + kchg) - 1) * 100, 2), "at": dt.datetime.fromtimestamp(intra[-1][0], KST).strftime("%m/%d %H:%M")}
     except Exception as e:
         print("[NIGHT] EWY 실패", e)
     json.dump(out, open(OUT, "w", encoding="utf-8"), ensure_ascii=False)
