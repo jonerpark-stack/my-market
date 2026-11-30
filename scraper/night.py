@@ -30,11 +30,11 @@ def run():
     for code, name, sym, kind in ITEMS:
         try:
             px = json.load(open(os.path.join(ROOT, "docs", "px", code + ".json")))
-            kr = {b[0]: b[4] for b in px["d"]}; kr_last_d = px["d"][-1][0]; kr_last = px["d"][-1][4]
+            kr = {b[0]: b[4] for b in px["d"]}; kr_last = px["d"][-1][4]; kr_chg_today = 0.0
             try:
                 kj = json.load(open(os.path.join(ROOT, "docs", "krmkt.json"), encoding="utf-8"))
                 y = next((s for s in kj.get("stocks", []) if s[0] == code), None)
-                if y and len(y) > 6 and y[6]: kr_last = y[6]
+                if y and len(y) > 6 and y[6]: kr_last = y[6]; kr_chg_today = (y[2] or 0) / 100
             except Exception: pass
             # 해외 가격은 할증(ADR은 상장 이후 국내 대비 크게 할증)이 있어 수준을 그대로 원화로 바꾸면 틀린다.
             # 대신 '변화율'로 계산: 오늘 한국 장 마감 뒤 해외 세션의 상승률(환율 반영) − 한국이 오늘 이미 움직인 만큼
@@ -48,7 +48,7 @@ def run():
             bt, base = base_pts[-1]; last_t, last = intra[-1]
             if last_t <= kclose.timestamp(): print("[NIGHT] 한국 마감 뒤 해외 거래 아직 없음", name)
             fx_base = next((c for t, c in reversed(fxd) if t <= bt), fx_now)
-            kd = sorted(kr); kr_chg = kr_last / kr[kd[-2]] - 1 if kd[-1] == kclose.strftime("%Y%m%d") and len(kd) > 1 else 0.0
+            kr_chg = kr_chg_today   # 한국 오늘(가장 최근 장) 등락률: 직전 해외 가격 이후 한국에서 이미 움직인 몫
             ovs_chg = (last / base) * (fx_now / fx_base) - 1
             implied = (1 + ovs_chg) / (1 + kr_chg) - 1
             out["items"].append({"code": code, "name": name, "sym": sym, "kind": kind, "ovs": round(last, 2), "base": round(base, 2), "cur": m.get("currency", ""),
