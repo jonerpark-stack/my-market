@@ -34,12 +34,12 @@ jobs:
           git config user.email "dashboard-bot@users.noreply.github.com"
           end=$(( $(date +%s) + 320*60 ))
           while [ $(date +%s) -lt $end ]; do
-            git pull --rebase -X theirs -q origin main || true
+            git reset -q --hard origin/main 2>/dev/null; git pull -q --rebase -X theirs origin main || true
             python scraper/fetch.py || true
-            git add docs/data.json docs/data.enc.json 2>/dev/null || true
+            git add -A docs data
             if ! git diff --cached --quiet; then
               git commit -q -m "tg: $(TZ=Asia/Seoul date '+%m/%d %H:%M')"
-              for i in 1 2 3; do git pull --rebase -X theirs -q origin main && git push -q && break; sleep 5; done
+              for i in 1 2 3; do git pull --rebase -X theirs -q origin main && git push -q && echo "[TG] 푸시 완료" && break; sleep 5; done
             fi
             sleep 600
           done
