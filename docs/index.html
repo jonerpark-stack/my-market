@@ -502,7 +502,7 @@ const HOME_SECTIONS = [
     ["rates", "금리 · 환율 보드", "원/달러 · 미 2Y/10Y · 국고채 3Y · 장단기 금리차"],
     ["earn", "잠정실적 · 어닝 서프라이즈", "잠정실적 공시와 전년 대비 증감"],
     ["cal", "한미 이벤트 캘린더", "실적 발표 · FOMC · 금통위 · 휴장일 · 지수 변경"],
-    ["heat", "한국 히트맵", "KOSPI · KOSDAQ 섹터별 등락"],
+    ["heat", "히트맵 (한국·미국)", "KOSPI · KOSDAQ · 미국 시총 상위 · 프리장/본장/애프터"],
     ["fg", "공포 · 탐욕 지수", "미국 CNN F&G · 한국 과열도"]]],
   ["kr", "한국 수급", [
     ["flow", "외국인 · 기관 수급", "시장 · 업종별 일별 순매수"],
@@ -1089,9 +1089,9 @@ function heatHtml(){
        ["상승", `<span style="color:${hmColor(3)}">${up}</span>`], ["하락", `<span style="color:${hmColor(-3)}">${dn}</span>`], ["시총 합계", hmMkt === "US" ? "$" + (sum / 1e4).toFixed(1) + "T" : Math.round(sum / 10000).toLocaleString() + "조"]]
       .map(([k, v]) => `<div style="border:1px solid var(--line);border-radius:5px;padding:5px 7px"><div style="color:var(--sub)">${k}</div><div style="font-weight:700;font-size:14px">${v}</div></div>`).join("")}</div>
     <div id="hmpick">${hmPickHtml()}</div>
-    <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">${[1, 2, 3].map(z => `<button class="act" data-hmz="${z}" style="padding:4px 10px;font-size:12px;${hmZoom === z ? "color:#111;background:var(--amber);border-color:var(--amber)" : ""}">${z === 1 ? "기본" : z + "배"}</button>`).join("")}<span class="hdesc">확대하면 작은 종목 이름까지 보임 · 상하좌우로 밀어서 이동</span></div>
+    <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">${[1, 2, 3].map(z => `<button class="act" data-hmz="${z}" style="flex:none;white-space:nowrap;padding:4px 10px;font-size:12px;${hmZoom === z ? "color:#111;background:var(--amber);border-color:var(--amber)" : ""}">${z === 1 ? "기본" : z + "배"}</button>`).join("")}<span class="hdesc">확대하면 작은 종목 이름까지 보임 · 상하좌우로 밀어서 이동</span></div>
     <div id="hmwrap" class="noswipe" style="overflow:auto;-webkit-overflow-scrolling:touch;max-height:${hmZoom > 1 ? "75vh" : "none"};margin-bottom:8px;border-radius:4px"><div id="hmap" style="position:relative"></div></div>
-    <div style="display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--sub);margin-bottom:10px"><div style="display:flex">${[-3,-2,-1,0,1,2,3].map(c => `<span style="width:20px;height:10px;background:${hmColor(c)}"></span>`).join("")}</div>-3% · 0 · +3% 포화 · 1일 · ${esc((KR.generated || "").slice(11, 16))} 기준</div>
+    <div style="display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--sub);margin-bottom:10px"><div style="display:flex">${[-3,-2,-1,0,1,2,3].map(c => `<span style="width:20px;height:10px;background:${hmColor(c)}"></span>`).join("")}</div>-3% · 0 · +3% 포화 · ${esc(((hmMkt === "US" && US ? US.generated : KR.generated) || "").slice(11, 16))} 기준</div>
     <div class="hdesc" style="margin-bottom:12px">시총 상위 200종목 · 칸 크기 = ${hmEq ? "동일" : "시가총액"} · 업종은 ${hmMkt === "US" ? "Nasdaq 분류 · 출처 Nasdaq·Yahoo" : "네이버 분류를 묶은 것"} · 칸을 누르면 종목 정보 · 1주·1개월 등 기간 수익률은 아직 없음</div>`;
   setTimeout(drawHmap, 0);
   return h;
@@ -1124,7 +1124,7 @@ function drawHmap(){
       const y = c.s, hit = q && (y[1].toLowerCase().includes(q) || y[0].includes(q)), sel = hmPick === y[0];
       const fs = Math.max(7, Math.min(16, Math.sqrt(c.w * c.h) / 5, c.w / 3.2)), lab = c.w > 16 && c.h > 11;
       html += `<div data-hm="${y[0]}" style="position:absolute;left:${c.x}px;top:${c.y}px;width:${c.w}px;height:${c.h}px;box-sizing:border-box;border:${hit || sel ? "2px solid #fff" : "1px solid #111"};background:${hmColor(y[2])};overflow:hidden;color:#fff;text-align:center;display:flex;flex-direction:column;justify-content:center;line-height:1.15;cursor:pointer;${q && !hit ? "opacity:.45" : ""}">
-        ${lab ? `<div style="font-size:${fs}px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px">${esc(y[1])}</div>${c.h > fs * 2.4 ? `<div style="font-size:${fs * 0.85}px">${sgnp(y[2])}</div>` : ""}` : ""}</div>`;
+        ${lab ? `<div style="font-size:${fs}px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px">${esc(y[4] === "US" ? y[0] : y[1])}</div>${c.h > fs * 2.4 ? `<div style="font-size:${fs * 0.85}px">${sgnp(y[2])}</div>` : ""}` : ""}</div>`;
     }
     html += `</div>`;
   }
@@ -1660,7 +1660,7 @@ async function unlock(pw, remember){
 $("#unlockBtn").addEventListener("click", () => unlock($("#pw").value, $("#remember").checked));
 $("#pw").addEventListener("keydown", e => { if(e.key === "Enter") $("#unlockBtn").click(); });
 /* 새 버전 자동 반영: GitHub Pages가 화면 파일을 최대 10분 캐시하므로, 버전이 바뀌면 캐시를 우회해 다시 연다 */
-const APP_VERSION = "1796043166";
+const APP_VERSION = "1796043405";
 async function checkVersion(){
   try{
     const r = await fetch("version.json?t=" + Date.now(), {cache:"no-store"});
