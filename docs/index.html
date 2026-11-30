@@ -1350,9 +1350,9 @@ function nightHtml(){
   let h = card("KOSPI200 야간선물", "출처 확보 중", `<span style="color:var(--sub)">무료 공개 시세를 찾지 못해 아직 미포함 · 대신 아래 EWY를 참고</span>`, null, "");
   const e = NT.ewy;
   if(e) h += card("🇰🇷 한국 ETF (EWY)", "미국 상장 iShares MSCI Korea · KOSPI 야간 대용", `$${e.last} <span style="color:var(--sub)">← 한국 장 마감 직전 $${e.base}</span>`, e.chg, `${esc(e.at)} 기준 · 한국 장 마감 이후 변화`);
-  for(const x of NT.items || []) h += card(esc(x.name), `${esc(x.kind)} (${esc(x.sym)}) · 원화 환산 추정가`,
-    `추정 <b>${x.est.toLocaleString()}원</b> <span style="color:var(--sub)">← 한국 종가 ${Math.round(x.kr).toLocaleString()}원</span>`, x.chg,
-    `${esc(x.at)} 해외 가격 ${x.ovs} ${esc(x.cur)} · 환율 ${x.fx} · 환산 비율은 최근 20일 중앙값으로 맞춘 추정`);
+  for(const x of NT.items || []) h += card(esc(x.name), `${esc(x.kind)} (${esc(x.sym)}) · 다음 날 한국 기준 함의 등락률`,
+    `${esc(x.kind)} ${x.ovs_chg > 0 ? "+" : ""}${x.ovs_chg}% <span style="color:var(--sub)">(환율 반영, ${esc(x.bat)} ${x.base} → ${esc(x.at)} ${x.ovs})</span><br>한국 오늘 ${x.kr_chg > 0 ? "+" : ""}${x.kr_chg}% 이미 반영 → 함의 <b>${x.est.toLocaleString()}원</b> <span style="color:var(--sub)">(종가 ${Math.round(x.kr).toLocaleString()}원)</span>`, x.chg,
+    `해외 할증(특히 하이닉스 ADR은 국내보다 30%대 비쌈)이 있어 가격 수준은 쓰지 않고 변화율로 계산 · 해외 세션이 덜 진행됐으면 덜 반영됨`);
   return h + `<div class="hdesc" style="margin:12px 0">삼성 GDR은 런던(한국시간 약 17:00~01:30), 하이닉스 ADR·EWY는 미국(프리 18:00~, 정규 23:30~06:00, 애프터 ~10:00) 거래 · 공식 시세가 아닌 참고용 추정치 · ${esc((NT.generated || "").slice(5, 16).replace("T", " "))} 갱신</div>`;
 }
 function pageHtml(){
@@ -1684,7 +1684,7 @@ async function unlock(pw, remember){
 $("#unlockBtn").addEventListener("click", () => unlock($("#pw").value, $("#remember").checked));
 $("#pw").addEventListener("keydown", e => { if(e.key === "Enter") $("#unlockBtn").click(); });
 /* 새 버전 자동 반영: GitHub Pages가 화면 파일을 최대 10분 캐시하므로, 버전이 바뀌면 캐시를 우회해 다시 연다 */
-const APP_VERSION = "1796050207";
+const APP_VERSION = "1796050514";
 async function checkVersion(){
   try{
     const r = await fetch("version.json?t=" + Date.now(), {cache:"no-store"});

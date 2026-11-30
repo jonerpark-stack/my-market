@@ -2,7 +2,7 @@
   삼성전자  런던 GDR (SMSN.IL, 한국시간 약 17:00~01:30)
   SK하이닉스 미국 ADR (SKHY, 정규장 23:30~06:00 + 프리·애프터)
   KOSPI 대용  iShares MSCI Korea ETF (EWY, 미국 상장)
-원화 환산 비율은 최근 20거래일 (해외 종가 × 환율) / 한국 종가 의 중앙값으로 맞춘다 (추정치).
+해외 가격 수준은 할증이 있어 쓰지 않고, 변화율로 '다음 날 한국 기준 함의 등락률'을 추정한다.
 KOSPI200 야간선물은 무료 공개 시세 출처를 찾지 못해 미포함.
 """
 import os, json, statistics, datetime as dt, urllib.request, urllib.parse
@@ -36,19 +36,25 @@ def run():
                 y = next((s for s in kj.get("stocks", []) if s[0] == code), None)
                 if y and len(y) > 6 and y[6]: kr_last = y[6]
             except Exception: pass
-            _, dd = yahoo(sym, "2mo")
-            ratios = []
-            for t, c in dd:
-                d = kday(t)
-                if d in kr and d in fxmap: ratios.append(c * fxmap[d] / kr[d])
-            if len(ratios) < 5: print("[NIGHT] 비율 계산 불가", name); continue
-            ratio = statistics.median(ratios[-20:])
-            m, intra = yahoo(sym, "2d", "5m", prepost=True)
-            last_t, last = intra[-1] if intra else (m.get("regularMarketTime"), m["regularMarketPrice"])
-            est = last * fx_now / ratio
-            out["items"].append({"code": code, "name": name, "sym": sym, "kind": kind, "ovs": round(last, 2), "cur": m.get("currency", ""),
-                                 "at": dt.datetime.fromtimestamp(last_t, KST).strftime("%m/%d %H:%M"), "est": round(est), "kr": kr_last,
-                                 "chg": round((est / kr_last - 1) * 100, 2), "ratio": round(ratio, 4), "fx": round(fx_now, 2)})
+            # 해외 가격은 할증(ADR은 상장 이후 국내 대비 크게 할증)이 있어 수준을 그대로 원화로 바꾸면 틀린다.
+            # 대신 '변화율'로 계산: 오늘 한국 장 마감 뒤 해외 세션의 상승률(환율 반영) − 한국이 오늘 이미 움직인 만큼
+            #   해외 직전 세션 종가는 한국 오늘 장 전에 끝났으므로, 한국 종가에는 그 이후 한국 움직임이 이미 반영돼 있음
+            m, intra = yahoo(sym, "5d", "5m", prepost=True)
+            _, dd = yahoo(sym, "1mo")
+            kclose = dt.datetime.now(KST).replace(hour=15, minute=30, second=0, microsecond=0)
+            if dt.datetime.now(KST) < kclose: kclose -= dt.timedelta(days=1)
+            base_pts = [(t, c) for t, c in intra if t <= kclose.timestamp() - 9 * 3600]   # 한국 장 시작(09:00) 이전에 끝난 직전 해외 가격
+            if not base_pts or not intra: print("[NIGHT] 해외 가격 부족", name); continue
+            bt, base = base_pts[-1]; last_t, last = intra[-1]
+            if last_t <= kclose.timestamp(): print("[NIGHT] 한국 마감 뒤 해외 거래 아직 없음", name)
+            fx_base = next((c for t, c in reversed(fxd) if t <= bt), fx_now)
+            kd = sorted(kr); kr_chg = kr_last / kr[kd[-2]] - 1 if kd[-1] == kclose.strftime("%Y%m%d") and len(kd) > 1 else 0.0
+            ovs_chg = (last / base) * (fx_now / fx_base) - 1
+            implied = (1 + ovs_chg) / (1 + kr_chg) - 1
+            out["items"].append({"code": code, "name": name, "sym": sym, "kind": kind, "ovs": round(last, 2), "base": round(base, 2), "cur": m.get("currency", ""),
+                                 "at": dt.datetime.fromtimestamp(last_t, KST).strftime("%m/%d %H:%M"), "bat": dt.datetime.fromtimestamp(bt, KST).strftime("%m/%d %H:%M"),
+                                 "ovs_chg": round(ovs_chg * 100, 2), "kr_chg": round(kr_chg * 100, 2), "chg": round(implied * 100, 2),
+                                 "kr": kr_last, "est": round(kr_last * (1 + implied)), "fx": round(fx_now, 2)})
         except Exception as e:
             print("[NIGHT] 실패", name, type(e).__name__, e)
     try:
