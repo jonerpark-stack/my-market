@@ -364,6 +364,7 @@ if __name__ == "__main__":
     main()
     try:
         import importlib.util, pathlib
+        if os.environ.get("TG_ONLY"): raise StopIteration   # 텔레그램 빠른 갱신 모드: 나머지 모듈 생략
         for mod in ("krmkt", "rates", "night", "reddit", "usfg", "usmap", "guru", "screener", "docpool", "dart", "squeeze", "foreign", "backtest"):
             f = pathlib.Path(__file__).with_name(mod + ".py")
             if f.exists():
