@@ -126,6 +126,28 @@ def judge(code, px, fin):
             "cu": cu, "cd": cdn, "du": du, "dd": ddn, "pts": pts, "why": why,
             "close": cl[-1], "wk": w[-1][0], "rs": [round(x, 1) if x is not None else None for x in r[-26:]], "sg": [round(x, 1) if x is not None else None for x in sig[-26:]]}
 
+STREAK = os.path.join(CACHE, "pass_days.json")
+def streaks(passed, now):
+    """종목별 통과한 날짜를 모아 '연속 통과 영업일 수'를 passed 항목에 붙인다 (영업일 달력은 KOSPI 일별 이력)"""
+    try: pdays = json.load(open(STREAK, encoding="utf-8"))
+    except Exception: pdays = {}
+    today = now.strftime("%Y%m%d")
+    for x in passed:
+        ds = pdays.setdefault(x["c"], [])
+        if today not in ds: ds.append(today)
+        pdays[x["c"]] = ds[-30:]
+    try: cal = [d for d, _ in json.load(open(os.path.join(ROOT, "docs", "krmkt.json"), encoding="utf-8"))["ihist"]["KOSPI"]]
+    except Exception: cal = []
+    if not cal or cal[-1] < today: cal = cal + [today]
+    for x in passed:
+        ds, n = set(pdays.get(x["c"], [])), 0
+        for d in reversed(cal):
+            if d > today: continue
+            if d in ds: n += 1
+            else: break
+        x["streak"] = n
+    json.dump(pdays, open(STREAK, "w", encoding="utf-8"))
+
 LOG = os.path.join(ROOT, "docs", "scr_log.json")
 COOLDOWN_D = 20   # 같은 종목이 다시 통과해도 20일 안이면 새 신호로 치지 않음
 def signal_log(passed, old, names, now):
@@ -228,9 +250,11 @@ def run():
         res.append(j)
     passed = sorted([x for x in res if x["fund"] and x["cross"]], key=lambda x: (-x["pts"], x["cross"], -x["mv"]))
     near = sorted([x for x in res if x["fund"] and x["near"]], key=lambda x: -x["mv"])[:30]
+    streaks(passed, now)
     signal_log(passed, old, names, now)
     slim = lambda x: {k: x[k] for k in ("c", "near", "cross")}
     keep = ("c", "rsi", "sig", "cross", "near", "fund", "fund_t", "op", "q", "volx", "div", "cu", "cd", "du", "dd", "pts", "why", "wk")
+    for x in res: x.setdefault("streak", 0)
     json.dump({"generated": now.isoformat(timespec="minutes"), "rows": {x["c"]: {k: x[k] for k in keep} for x in res}},
               open(os.path.join(ROOT, "docs", "scr_all.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     json.dump({"generated": now.isoformat(timespec="minutes"), "universe": len(uni), "filled": len(res),
