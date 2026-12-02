@@ -112,15 +112,22 @@ def judge(code, px, fin):
     cu, cdn = candles(w)
     du, ddn = candles(px.get("d") or [])
     div = divergence(w, r)
+    # 일봉 확인: 일봉 RSI(14)가 시그널(9일 평균) 위 + 종가가 20일선 위. 주봉 신호는 일주일 내내 유지되므로 매일 달라지는 확인 지표를 따로 셈
+    dd = px.get("d") or []; dconf = 0
+    if len(dd) > 40:
+        dc = [x[4] for x in dd]; dr = rsi(dc); ds = sma(dr, 9); m20 = sma(dc, 20)
+        for i in range(len(dc) - 1, 0, -1):
+            if dr[i] is not None and ds[i] is not None and m20[i] is not None and dr[i] > ds[i] and dc[i] > m20[i]: dconf += 1
+            else: break
     pts, why = 0, []
     if cross:
-        why.append(f"주봉 RSI 시그널 상향 돌파({'이번 주' if cross == 1 else '지난주'})")
+        why.append(f"주봉 RSI 시그널 상향 돌파({'이번 주·잠정' if cross == 1 else '지난주·확정'})")
         rc = r[-cross]
         if rc <= 50: pts += 1; why.append(f"돌파 시 RSI {rc:.0f} ≤ 50")
     if volx >= 1.2: pts += 1; why.append(f"거래량 20주 평균의 {volx:.1f}배")
     if div: pts += 1; why.append("주봉 상승 다이버전스")
     if cu or du: pts += 1
-    return {"c": code, "rsi": round(r[-1], 1), "sig": round(sig[-1], 1), "cross": cross, "near": near,
+    return {"c": code, "dconf": dconf, "rsi": round(r[-1], 1), "sig": round(sig[-1], 1), "cross": cross, "near": near,
             "fund": fund, "fund_t": "3분기 연속 영업이익 증가" if improve else "영업이익 흑자 전환" if turn else "",
             "op": ops, "q": (fin or {}).get("q", [])[-4:], "volx": round(volx, 2), "div": div,
             "cu": cu, "cd": cdn, "du": du, "dd": ddn, "pts": pts, "why": why,
@@ -172,6 +179,8 @@ def signal_log(passed, old, names, now):
         if x["div"]: tags.append("다이버전스")
         if x["cu"] or x["du"]: tags.append("상승캔들")
         if x["cd"] or x["dd"]: tags.append("하락캔들")
+        if x.get("dconf", 0) >= 3: tags.append("일봉 확인 3일+")
+        tags.append("주봉 확정" if x["cross"] == 2 else "주봉 잠정")
         tags.append(x["fund_t"])
         # 이벤트성 움직임 구분: 신호 당일 급등·갭상승, 업종 동반 강세 (증안펀드 같은 정책 이슈로 업종이 한꺼번에 뛰는 경우)
         if len(d) >= 2:
@@ -253,7 +262,7 @@ def run():
     streaks(passed, now)
     signal_log(passed, old, names, now)
     slim = lambda x: {k: x[k] for k in ("c", "near", "cross")}
-    keep = ("c", "rsi", "sig", "cross", "near", "fund", "fund_t", "op", "q", "volx", "div", "cu", "cd", "du", "dd", "pts", "why", "wk")
+    keep = ("c", "dconf", "rsi", "sig", "cross", "near", "fund", "fund_t", "op", "q", "volx", "div", "cu", "cd", "du", "dd", "pts", "why", "wk")
     for x in res: x.setdefault("streak", 0)
     json.dump({"generated": now.isoformat(timespec="minutes"), "rows": {x["c"]: {k: x[k] for k in keep} for x in res}},
               open(os.path.join(ROOT, "docs", "scr_all.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
