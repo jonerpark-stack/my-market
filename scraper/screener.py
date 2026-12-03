@@ -119,14 +119,20 @@ def judge(code, px, fin):
         for i in range(len(dc) - 1, 0, -1):
             if dr[i] is not None and ds[i] is not None and m20[i] is not None and dr[i] > ds[i] and dc[i] > m20[i]: dconf += 1
             else: break
+    # 가중치 (2024.6~2026.9 백테스트 16,856건 기준, 2026.12.3 개정)
+    #  하락 캔들만 8주 초과수익 -3.7%p로 통계적으로 유의 → -2점. RSI≤50·거래량·다이버전스·상승캔들은 효과 없음 → 0점(태그만)
+    #  추세 지표(RSI>50 돌파, 52주 고가 근처, 정배열)는 + 방향이나 유의하지 않아 0점 태그로 추적
     pts, why = 0, []
+    m10, m30 = sma(cl, 10), sma(cl, 30); hi52 = max(x[2] for x in w[-52:])
     if cross:
         why.append(f"주봉 RSI 시그널 상향 돌파({'이번 주·잠정' if cross == 1 else '지난주·확정'})")
         rc = r[-cross]
-        if rc <= 50: pts += 1; why.append(f"돌파 시 RSI {rc:.0f} ≤ 50")
-    if volx >= 1.2: pts += 1; why.append(f"거래량 20주 평균의 {volx:.1f}배")
-    if div: pts += 1; why.append("주봉 상승 다이버전스")
-    if cu or du: pts += 1
+        why.append(f"돌파 시 RSI {rc:.0f}" + (" ≤ 50" if rc <= 50 else " > 50"))
+    if volx >= 1.2: why.append(f"거래량 20주 평균의 {volx:.1f}배")
+    if div: why.append("주봉 상승 다이버전스")
+    if cl[-1] >= hi52 * 0.85: why.append("52주 고가 15% 이내")
+    if m10[-1] and m30[-1] and cl[-1] > m10[-1] > m30[-1]: why.append("주봉 정배열")
+    if cdn or ddn: pts -= 2
     return {"c": code, "dconf": dconf, "rsi": round(r[-1], 1), "sig": round(sig[-1], 1), "cross": cross, "near": near,
             "fund": fund, "fund_t": "3분기 연속 영업이익 증가" if improve else "영업이익 흑자 전환" if turn else "",
             "op": ops, "q": (fin or {}).get("q", [])[-4:], "volx": round(volx, 2), "div": div,
@@ -175,6 +181,9 @@ def signal_log(passed, old, names, now):
         if not d: continue
         tags = []
         if any("RSI" in w and "≤" in w for w in x["why"]): tags.append("RSI≤50")
+        if any("RSI" in w and "> 50" in w for w in x["why"]): tags.append("RSI>50 돌파")
+        if "52주 고가 15% 이내" in x["why"]: tags.append("52주 고가 근처")
+        if "주봉 정배열" in x["why"]: tags.append("정배열")
         if x["volx"] >= 1.2: tags.append("거래량")
         if x["div"]: tags.append("다이버전스")
         if x["cu"] or x["du"]: tags.append("상승캔들")

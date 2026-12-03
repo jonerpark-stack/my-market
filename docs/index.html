@@ -547,7 +547,7 @@ async function loadSCR(){ if(scrLoading) return; scrLoading = true; try{ const r
   scrSync(); if(state.tab === "home") render(); } }catch(e){} }
 /* 관심 종목 자동 추가 기준: 일봉 확인 3일 이상(일봉 RSI>시그널 & 20일선 위가 3거래일 연속) 또는 가점 3
    주봉 돌파 신호는 일주일 내내 유지돼 '연속 통과 일수'는 차별성이 없어서 매일 달라지는 일봉 확인으로 바꿈 */
-const scrPick = x => x.pts >= 3 || (x.cross === 2 && x.pts >= 2 && (x.dconf || 0) >= 3);
+const scrPick = x => x.cross === 2 && (x.dconf || 0) >= 3 && x.pts >= 0;   // 실적 관문 + 지난주 확정 돌파 + 일봉 확인 3일 + 하락 캔들 없음
 function scrSync(){
   if(!SCR) return;
   const ok = new Set((SCR.passed || []).filter(scrPick).map(x => x.c));
@@ -573,8 +573,8 @@ function slgHtml(){
     const w = v.filter(x => x > 0).length / v.length * 100, a = v.reduce((p, q) => p + q, 0) / v.length;
     return `<td style="text-align:right">${w.toFixed(0)}% <span style="font-size:11px;color:${fcol(a)}">${a > 0 ? "+" : ""}${a.toFixed(1)}</span><div style="font-size:10px;color:var(--sub)">${v.length}건</div></td>`; };
   const row = (t, xs) => `<tr style="border-top:1px solid var(--line)"><td style="padding:6px 0">${esc(t)} <span style="color:var(--sub);font-size:11px">${xs.length}</span></td>${st(xs, 5)}${st(xs, 10)}${st(xs, 20)}</tr>`;
-  const groups = [["전체", rs], ["가점 0", rs.filter(r => r.pts === 0)], ["가점 1", rs.filter(r => r.pts === 1)], ["가점 2", rs.filter(r => r.pts === 2)], ["가점 3+", rs.filter(r => r.pts >= 3)]];
-  const tagset = ["주봉 확정", "주봉 잠정", "일봉 확인 3일+", "RSI≤50", "거래량", "다이버전스", "상승캔들", "하락캔들", "3분기 연속 영업이익 증가", "영업이익 흑자 전환", "당일 급등(+7%↑)", "갭상승(+3%↑)", "업종 동반 강세(+3%↑)"];
+  const groups = [["전체", rs]];
+  const tagset = ["주봉 확정", "주봉 잠정", "일봉 확인 3일+", "RSI>50 돌파", "52주 고가 근처", "정배열", "RSI≤50", "거래량", "다이버전스", "상승캔들", "하락캔들", "3분기 연속 영업이익 증가", "영업이익 흑자 전환", "당일 급등(+7%↑)", "갭상승(+3%↑)", "업종 동반 강세(+3%↑)"];
   const recent = [...rs].sort((a, b) => b.d.localeCompare(a.d)).slice(0, 15);
   return `<div class="rpsub" data-slg="1" style="margin-top:14px;cursor:pointer">${slgOpen ? "▴" : "▾"} 📊 스크리너 신호 성과 <span style="color:var(--sub);font-weight:400;font-size:12px">· 기록 ${rs.length}건</span></div>
     ${slgOpen ? `<div class="hdesc" style="margin:4px 0 6px">스크리너에 새로 들어온 날 종가에 샀다고 가정 · 칸마다 승률(수익 낸 비율)과 평균 수익률 · 5·10·20거래일이 지나야 집계 · 같은 종목 재진입은 20일 지나야 새 신호</div>
@@ -592,7 +592,7 @@ function scrHtml(){
     ${scrPass ? (ps.map(scrRow).join("") || `<div class="hdesc" style="margin:6px 0">${SCR.filled < SCR.universe ? "종목 데이터를 채우는 중입니다." : "오늘 조건을 통과한 종목이 없습니다."}</div>`) : ""}
     ${nr.length ? `<div data-scrnear="1" class="hdesc" style="margin:8px 0;cursor:pointer;color:var(--amber)">${scrNear ? "▴" : "▾"} 돌파 임박 ${nr.length}종목 (실적 관문 통과 · RSI가 시그널선 2pt 아래에서 상승 중)</div>${scrNear ? nr.map(scrRow).join("") : ""}` : ""}
     ${slgHtml()}
-    <div class="hdesc" style="margin:8px 0">통과 조건: 영업이익 3분기 연속 증가 또는 흑자 전환 + 주봉 RSI(14)가 시그널선(9주 평균)을 최근 2주 안에 상향 돌파 · 가점: RSI ≤ 50, 거래량 1.2배, 상승 다이버전스, 상승 캔들 · ⚠ 하락 캔들은 경고 · 시총 1000억 이상, 우선주·스팩 제외 · 수주잔고는 데이터 출처가 없어 미반영 · 가격은 하루 1회 + 장중 후보 1시간마다</div>`;
+    <div class="hdesc" style="margin:8px 0">통과 조건: 영업이익 3분기 연속 증가 또는 흑자 전환 + 주봉 RSI(14)가 시그널선(9주 평균)을 최근 2주 안에 상향 돌파 · 하락 캔들은 −2점·자동 추가 제외 (백테스트상 유일하게 유의한 악재), 나머지 신호는 효과가 입증되지 않아 태그로만 표시 · 시총 1000억 이상, 우선주·스팩 제외 · 수주잔고는 데이터 출처가 없어 미반영 · 가격은 하루 1회 + 장중 후보 1시간마다</div>`;
 }
 let scrPass = store.get("scrPass", true);
 document.addEventListener("click", e => { if(e.target.closest("[data-scrnear]")){ scrNear = !scrNear; render(); return; }
@@ -623,7 +623,7 @@ function watchHtml(){
   return `<div style="position:relative;margin:10px 0 4px"><input id="wq" value="${esc(wq)}" placeholder="종목명 · 코드로 추가" style="width:100%;padding:10px;border-radius:6px;border:1px solid #333;background:var(--bg);color:var(--ink);font-size:15px">
     <div id="wsug">${wsugHtml(sug)}</div></div>
     ${rows || `<div class="hdesc" style="margin:8px 0">관심 종목을 추가하면 등락률 · 최근 공시 · 관련 리포트를 한 번에 봅니다.</div>`}
-    <div class="hdesc" style="margin:8px 0">자동 추가는 스크리너 통과 종목 중 <b>가점 3</b> 또는 <b>지난주 확정 돌파 + 가점 2 이상 + 일봉 확인 3일 이상</b>(일봉 RSI가 시그널 위·종가 20일선 위가 3거래일 연속)만 (${SCR ? (SCR.passed || []).filter(scrPick).length : "-"}종목) · 조건에서 빠지면 자동으로 빠짐 · 직접 추가한 종목은 그대로 · ✕로 뺀 종목은 다시 자동 추가 안 함</div>${scrHtml()}`;
+    <div class="hdesc" style="margin:8px 0">자동 추가는 스크리너 통과 종목 중 <b>지난주 확정 돌파 + 일봉 확인 3일 이상</b>(일봉 RSI가 시그널 위·종가 20일선 위가 3거래일 연속) <b>+ 하락 캔들 없음</b>만 (${SCR ? (SCR.passed || []).filter(scrPick).length : "-"}종목) · 조건에서 빠지면 자동으로 빠짐 · 직접 추가한 종목은 그대로 · ✕로 뺀 종목은 다시 자동 추가 안 함</div>${scrHtml()}`;
 }
 let tvOpen = null, tvIv = store.get("tvIv2", "w");
 function tvFrame(code){
@@ -1685,7 +1685,7 @@ async function unlock(pw, remember){
 $("#unlockBtn").addEventListener("click", () => unlock($("#pw").value, $("#remember").checked));
 $("#pw").addEventListener("keydown", e => { if(e.key === "Enter") $("#unlockBtn").click(); });
 /* 새 버전 자동 반영: GitHub Pages가 화면 파일을 최대 10분 캐시하므로, 버전이 바뀌면 캐시를 우회해 다시 연다 */
-const APP_VERSION = "1796251634";
+const APP_VERSION = "1796258721";
 async function checkVersion(){
   try{
     const r = await fetch("version.json?t=" + Date.now(), {cache:"no-store"});
