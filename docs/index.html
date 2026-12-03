@@ -541,6 +541,10 @@ const watchMeta = store.get("watchMeta", {});
 /* 관심 종목 분류: s 스윙(1~2주) / l 장기보유 */
 const watchCat = store.get("watchCat", {});
 const catOf = c => watchCat[c] || "l";
+if(!store.get("mig_cat1", false)){   // 2026.12.3: 기존 직접 추가 종목은 모두 스윙으로, 장기 자동 종목은 제외
+  for(const c of watch) if(!watchAuto.has(c)) watchCat[c] = "s";
+  store.set("watchCat", watchCat); store.set("mig_cat1", true);
+}
 let SWG = null, swgLoading = false;
 async function loadSWG(){ if(swgLoading) return; swgLoading = true; try{ const r = await fetch("swing.json?t=" + Date.now(), {cache:"no-store"}); if(r.ok){ SWG = await r.json(); swgSync(); if(state.tab === "home") render(); } }catch(e){} }
 function swgSync(){
@@ -563,8 +567,8 @@ const scrPick = x => x.cross === 2 && (x.dconf || 0) >= 3 && x.pts >= 0;   // �
 function scrSync(){
   if(!SCR) return;
   const ok = new Set((SCR.passed || []).filter(scrPick).map(x => x.c));
-  for(const c of [...watchAuto]) if(catOf(c) === "l" && !ok.has(c)){ watch = watch.filter(x => x !== c); watchAuto.delete(c); delete watchMeta[c]; }   // 조건에서 빠지면 자동 종목도 빠짐
-  for(const c of ok) if(!watch.includes(c) && !watchOff.has(c)){ watch.push(c); watchAuto.add(c); watchCat[c] = "l"; wmSet(c); }
+  for(const c of [...watchAuto]) if(catOf(c) === "l"){ watch = watch.filter(x => x !== c); watchAuto.delete(c); delete watchMeta[c]; }   // 조건에서 빠지면 자동 종목도 빠짐
+  // 장기 스크리너는 관심 종목에 자동 추가하지 않음 (별도 칸에서 확인, 2026.12.3)
   store.set("watchCat", watchCat);
   store.set("watchMeta", watchMeta);
   store.set("watch", watch); store.set("watchAuto", [...watchAuto]);
@@ -601,7 +605,8 @@ function slgHtml(){
 function scrHtml(){
   if(!SCR){ loadSCR(); return ""; }
   const ps = SCR.passed || [], nr = SCR.near || [];
-  return `<div class="rpsub" data-scrpass="1" style="margin-top:14px;cursor:pointer">${scrPass ? "▴" : "▾"} 🔎 스크리너 통과 ${ps.length}종목 <span style="color:var(--sub);font-weight:400;font-size:12px">· 판정 ${SCR.filled}/${SCR.universe} · ${esc((SCR.generated || "").slice(5, 16).replace("T", " "))}</span></div>
+  return `<div class="hdesc" style="margin:10px 0 4px">실적 관문(영업이익 3분기 연속 증가·흑자 전환) + 주봉 RSI 시그널(9) 돌파 · 관심 종목에는 자동으로 넣지 않음 · 종목을 누르면 관심 종목(장기)에 추가</div>
+    <div class="rpsub" data-scrpass="1" style="margin-top:6px;cursor:pointer">${scrPass ? "▴" : "▾"} 🔎 스크리너 통과 ${ps.length}종목 <span style="color:var(--sub);font-weight:400;font-size:12px">· 판정 ${SCR.filled}/${SCR.universe} · ${esc((SCR.generated || "").slice(5, 16).replace("T", " "))}</span></div>
     ${scrPass ? (ps.map(scrRow).join("") || `<div class="hdesc" style="margin:6px 0">${SCR.filled < SCR.universe ? "종목 데이터를 채우는 중입니다." : "오늘 조건을 통과한 종목이 없습니다."}</div>`) : ""}
     ${nr.length ? `<div data-scrnear="1" class="hdesc" style="margin:8px 0;cursor:pointer;color:var(--amber)">${scrNear ? "▴" : "▾"} 돌파 임박 ${nr.length}종목 (실적 관문 통과 · RSI가 시그널선 2pt 아래에서 상승 중)</div>${scrNear ? nr.map(scrRow).join("") : ""}` : ""}
     ${slgHtml()}
@@ -635,12 +640,12 @@ function watchHtml(){
   };
   const sec = (cat, t, note) => { const ys = order(cat).map(c => st[c]).filter(Boolean);
     return `<div class="rpsub" style="margin-top:12px">${t} <span style="color:var(--sub);font-weight:400;font-size:12px">${ys.length}종목 · ${note}</span></div>${ys.map(rowOf).join("") || `<div class="hdesc" style="margin:6px 0">없음</div>`}`; };
-  const rows = sec("s", "🔁 스윙 (1~2주)", "일봉 RSI 저점 상승 + 50 아래 시그널 돌파 자동 추가 · 시그널 아래로 내려오면 자동 제외") + sec("l", "🏛 장기보유", "실적 + 주봉 추세 스크리너 자동 추가");
+  const rows = sec("s", "🔁 스윙 (1~2주)", "직접 추가 + 일봉 RSI 저점 상승·50 아래 시그널 돌파 자동 추가") + sec("l", "🏛 장기보유", "직접 추가한 종목만");
   const q = wq.trim().toLowerCase(), sug = q ? (KR.stocks || []).filter(y => y[1].toLowerCase().includes(q) || y[0].includes(q)).slice(0, 6) : [];
   return `<div style="position:relative;margin:10px 0 4px"><input id="wq" value="${esc(wq)}" placeholder="종목명 · 코드로 추가" style="width:100%;padding:10px;border-radius:6px;border:1px solid #333;background:var(--bg);color:var(--ink);font-size:15px">
     <div id="wsug">${wsugHtml(sug)}</div></div>
     ${rows || `<div class="hdesc" style="margin:8px 0">관심 종목을 추가하면 등락률 · 최근 공시 · 관련 리포트를 한 번에 봅니다.</div>`}
-    <div class="hdesc" style="margin:8px 0">자동 추가는 스크리너 통과 종목 중 <b>지난주 확정 돌파 + 일봉 확인 3일 이상</b>(일봉 RSI가 시그널 위·종가 20일선 위가 3거래일 연속) <b>+ 하락 캔들 없음</b>만 (${SCR ? (SCR.passed || []).filter(scrPick).length : "-"}종목) · 조건에서 빠지면 자동으로 빠짐 · 직접 추가한 종목은 그대로 · ✕로 뺀 종목은 다시 자동 추가 안 함</div>${scrHtml()}`;
+    <div class="hdesc" style="margin:8px 0">스윙은 신호 종목 자동 추가(시그널 아래로 내려오면 자동 제외) · 장기보유는 직접 추가한 종목만 · ✕로 뺀 종목은 다시 자동 추가 안 함 · 장기 스크리너는 아래 별도 칸</div>`;
 }
 let tvOpen = null, tvIv = store.get("tvIv2", "w");
 function tvFrame(code){
@@ -763,7 +768,7 @@ function homeHtml(){
   const repItem = `<div class="hitem" data-gotab="report" style="cursor:pointer"><div style="display:flex;align-items:center;gap:8px"><span class="hname">리포트</span><span class="htag on">LIVE</span><span style="margin-left:auto;color:var(--sub)">›</span></div>
       <div class="hdesc">해외 하우스뷰(블랙록·JP모건·골드만·연준) 한국어 요약 · 국내 채널 리포트</div>
       <div class="huse"><b>언제 보나</b>포트폴리오 비중(주식·채권·지역·업종)을 다시 짤 때</div><div class="huse"><b>어떻게 읽나</b>여러 하우스가 같은 방향(예: 채권 비중 확대)이면 컨센서스, 한 곳만 다르면 그 근거를 확인. 단기 매매보다 큰 그림용</div><div class="huse"><b class="o">갱신</b>3시간</div></div>`;
-  return box("dash", "대시보드", dash) + box("watch", "관심 종목 · 스크리너", soon) +
+  return box("dash", "대시보드", dash) + box("watch", "관심 종목", soon) + box("lscr", "장기 스크리너", scrHtml() || `<div class="hdesc" style="margin:10px 0">불러오는 중…</div>`) +
     box("latest", "채널별 최신 시황", `<div style="padding-left:2px">${rows}</div>`) +
     box("macro", "매크로 · 시장 개관", tgItem + repItem + HOME_SECTIONS[0][2].map(homeItem("macro")).join("")) +
     box("kr", "한국 수급", HOME_SECTIONS[1][2].map(homeItem("kr")).join("")) +
@@ -1605,7 +1610,7 @@ function buildMenu(){
   const sec = (tab) => { const [id, t, items] = HOME_SECTIONS[SEC_TABS[tab]];
     return `<details><summary class="l1">${esc(t)}</summary>${l3("tab:" + tab, t + " 전체")}${items.map(([iid, nm]) => l3("pg:" + tab + ":" + iid, nm, !!LIVE[iid])).join("")}</details>`; };
   $("#dnav").innerHTML = `<h3>JP INVESTMENT 목차</h3>
-    <details open><summary class="l1">홈</summary>${l3("home:dash", "대시보드")}${l3("home:watch", "관심 종목 · 스크리너")}${l3("home:latest", "채널별 최신 시황")}</details>
+    <details open><summary class="l1">홈</summary>${l3("home:dash", "대시보드")}${l3("home:watch", "관심 종목")}${l3("home:lscr", "장기 스크리너")}${l3("home:latest", "채널별 최신 시황")}</details>
     <details><summary class="l1">텔레그램</summary>${DATA.channels.map(c => l3("ch:" + c.id, c.name)).join("")}</details>
     <details><summary class="l1">리포트</summary>${l3("tab:report", "리포트 전체")}${l3("rep:local", "국내 리포트")}${l3("rep:foreign", "해외 · 하우스뷰")}</details>
     ${sec("macro")}${sec("kr")}${sec("us")}`;
@@ -1704,7 +1709,7 @@ async function unlock(pw, remember){
 $("#unlockBtn").addEventListener("click", () => unlock($("#pw").value, $("#remember").checked));
 $("#pw").addEventListener("keydown", e => { if(e.key === "Enter") $("#unlockBtn").click(); });
 /* 새 버전 자동 반영: GitHub Pages가 화면 파일을 최대 10분 캐시하므로, 버전이 바뀌면 캐시를 우회해 다시 연다 */
-const APP_VERSION = "1796261065";
+const APP_VERSION = "1796261312";
 async function checkVersion(){
   try{
     const r = await fetch("version.json?t=" + Date.now(), {cache:"no-store"});
