@@ -161,6 +161,48 @@ def streaks(passed, now):
         x["streak"] = n
     json.dump(pdays, open(STREAK, "w", encoding="utf-8"))
 
+SWING = os.path.join(ROOT, "docs", "swing.json")
+SWING_LOG = os.path.join(ROOT, "docs", "swing_log.json")
+def swing(code, px):
+    """스윙(1~2주) 신호: 일봉 RSI(14)가 Signal(6)을 RSI 50 아래에서 상향 돌파(최근 2거래일 안) + RSI 저점 상승(최근 10일 저점 > 그 전 20일 저점)
+    백테스트(최근 1년, 1,652종목): RSI<50 돌파 전체 10일 승률 38%·시장 대비 -0.31% → 저점 상승 조건 추가 시 47%·+0.60%, 거래량 1.5배까지 겹치면 49%·+1.29%"""
+    d = px.get("d") or []
+    if len(d) < 40: return None
+    cl = [x[4] for x in d]; r = rsi(cl); sg = sma(r, 6); m5 = sma(cl, 5)
+    if r[-1] is None or sg[-1] is None or r[-1] <= sg[-1]: return None
+    k = next((k for k in (1, 2) if None not in (r[-k], sg[-k], r[-k-1], sg[-k-1]) and r[-k] > sg[-k] and r[-k-1] <= sg[-k-1]), None)
+    if not k or r[-k] >= 50: return None
+    lo1 = min(x for x in r[-10:] if x is not None); lo0 = min(x for x in r[-30:-10] if x is not None)
+    if lo1 <= lo0: return None
+    v20 = sum(x[5] for x in d[-21:-1]) / 20; volx = d[-1][5] / v20 if v20 else 0
+    tags = ["RSI 저점 상승"]
+    if volx >= 1.5: tags.append(f"거래량 {volx:.1f}배")
+    if r[-k] - r[-k - 1] >= 5: tags.append("돌파일 RSI 급등")
+    if m5[-1] and cl[-1] > m5[-1]: tags.append("5일선 위")
+    cu, cd = candles(d)
+    if cu: tags.append("상승캔들 " + "·".join(cu))
+    if cd: tags.append("⚠ " + "·".join(cd))
+    return {"c": code, "k": k, "rsi": round(r[-1], 1), "sig": round(sg[-1], 1), "rx": round(r[-k], 1), "lo": [round(lo0, 1), round(lo1, 1)],
+            "volx": round(volx, 2), "tags": tags, "day": d[-1][0], "p": d[-1][4], "strong": volx >= 1.5 or r[-k] - r[-k - 1] >= 5}
+
+def swing_log(rows, now):
+    try: lg = json.load(open(SWING_LOG, encoding="utf-8"))
+    except Exception: lg = {"rows": []}
+    have = {(x["c"], x["day"]) for x in lg["rows"]}
+    for x in rows:
+        if x["k"] == 1 and (x["c"], x["day"]) not in have:
+            lg["rows"].append({"c": x["c"], "n": x["n"], "day": x["day"], "p": x["p"], "tags": x["tags"]})
+    for r_ in lg["rows"]:
+        try: d = json.load(open(os.path.join(CACHE, "px", r_["c"] + ".json")))["d"]
+        except Exception: continue
+        i = next((k for k, b in enumerate(d) if b[0] == r_["day"]), None)
+        if i is None: continue
+        for h in (5, 10):
+            if i + h < len(d): r_[f"r{h}"] = round((d[i + h][4] / r_["p"] - 1) * 100, 2)
+        r_["rn"] = round((d[-1][4] / r_["p"] - 1) * 100, 2)
+    lg["generated"] = now.isoformat(timespec="minutes")
+    json.dump(lg, open(SWING_LOG, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+
 LOG = os.path.join(ROOT, "docs", "scr_log.json")
 COOLDOWN_D = 20   # 같은 종목이 다시 통과해도 20일 안이면 새 신호로 치지 않음
 def signal_log(passed, old, names, now):
@@ -254,6 +296,27 @@ def run():
             px = json.load(open(os.path.join(CACHE, "px", c + ".json")))
             json.dump({"w": px["w"][-104:], "d": px.get("d", [])[-250:]}, open(dst, "w"), separators=(",", ":"))
         except Exception: pass
+    # 장 마감 후(15:40~) 하루 한 번: 전 종목 일봉만 빠르게 갱신 (스윙 신호는 당일 종가 기준이어야 함)
+    flag = os.path.join(CACHE, "daily_done.txt")
+    done = open(flag).read().strip() if os.path.exists(flag) else ""
+    if now.weekday() < 5 and (now.hour, now.minute) >= (15, 40) and done != now.strftime("%Y%m%d"):
+        t1 = time.time(); n = 0
+        end = now.strftime("%Y%m%d") + "2359"
+        for c in uni:
+            if time.time() - t1 > 480: break
+            pp = os.path.join(CACHE, "px", c + ".json")
+            try: px = json.load(open(pp))
+            except Exception: continue
+            j = get(f"https://api.stock.naver.com/chart/domestic/item/{c}/day?startDateTime={(now - dt.timedelta(days=20)).strftime('%Y%m%d')}0000&endDateTime={end}")
+            if not j: continue
+            new = {x["localDate"]: [x["localDate"], x["openPrice"], x["highPrice"], x["lowPrice"], x["closePrice"], x.get("accumulatedTradingVolume") or 0] for x in j if x.get("closePrice")}
+            dd = {b[0]: b for b in px.get("d", [])}; dd.update(new)
+            px["d"] = [dd[k] for k in sorted(dd)][-260:]
+            json.dump(px, open(pp, "w")); n += 1
+            json.dump({"w": px["w"][-104:], "d": px["d"][-250:]}, open(os.path.join(ROOT, "docs", "px", c + ".json"), "w"), separators=(",", ":"))
+        else:
+            open(flag, "w").write(now.strftime("%Y%m%d"))
+        print(f"[SCR] 장 마감 일봉 갱신 {n}종목 · {time.time() - t1:.0f}초")
     res = []
     for c in uni:
         try:
@@ -266,6 +329,18 @@ def run():
         if not j: continue
         y = names.get(c); j["n"] = y[1]; j["mv"] = y[3]; j["chg"] = y[2]; j["sec"] = y[5]; j["m"] = y[4]
         res.append(j)
+    sw = []
+    for c in uni:
+        try: px = json.load(open(os.path.join(CACHE, "px", c + ".json")))
+        except Exception: continue
+        try: j = swing(c, px)
+        except Exception: j = None
+        if j:
+            y = names.get(c); j["n"] = y[1]; j["mv"] = y[3]; j["chg"] = y[2]; j["sec"] = y[5]; sw.append(j)
+    sw.sort(key=lambda x: (not x["strong"], x["k"], -x["mv"]))
+    json.dump({"generated": now.isoformat(timespec="minutes"), "rows": sw}, open(SWING, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    swing_log(sw, now)
+    print(f"[SCR] 스윙 신호 {len(sw)} (강한 신호 {sum(1 for x in sw if x['strong'])})")
     passed = sorted([x for x in res if x["fund"] and x["cross"]], key=lambda x: (-x["pts"], x["cross"], -x["mv"]))
     near = sorted([x for x in res if x["fund"] and x["near"]], key=lambda x: -x["mv"])[:30]
     streaks(passed, now)
