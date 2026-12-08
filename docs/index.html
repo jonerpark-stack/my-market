@@ -613,6 +613,9 @@ function scrHtml(){
     <div class="hdesc" style="margin:8px 0">통과 조건: 영업이익 3분기 연속 증가 또는 흑자 전환 + 주봉 RSI(14)가 시그널선(9주 평균)을 최근 2주 안에 상향 돌파 · 하락 캔들은 −2점·자동 추가 제외 (백테스트상 유일하게 유의한 악재), 나머지 신호는 효과가 입증되지 않아 태그로만 표시 · 시총 1000억 이상, 우선주·스팩 제외 · 수주잔고는 데이터 출처가 없어 미반영 · 가격은 하루 1회 + 장중 후보 1시간마다</div>`;
 }
 let scrPass = store.get("scrPass", true);
+document.addEventListener("click", async e => { const b = e.target.closest("[data-wexport]"); if(!b) return;   // 관심 종목을 JP PM으로 옮길 때 쓰는 복사
+  const txt = JSON.stringify({watch, watchCat, watchMeta});
+  try{ await navigator.clipboard.writeText(txt); b.textContent = "복사됨 · JP PM에서 붙여넣기"; }catch(er){ b.insertAdjacentHTML("afterend", `<textarea style="width:100%;min-height:90px;margin-bottom:8px;background:var(--bg);color:var(--ink);border:1px solid #333;font:12px monospace">${esc(txt)}</textarea>`); } });
 document.addEventListener("click", e => { if(e.target.closest("[data-scrnear]")){ scrNear = !scrNear; render(); return; }
   if(e.target.closest("[data-scrpass]")){ scrPass = !scrPass; store.set("scrPass", scrPass); render(); return; }
   const o = e.target.closest("[data-wopen2]"); if(o){ const c = o.dataset.wopen2; if(!watch.includes(c)){ watch.push(c); store.set("watch", watch); } wOpen = c; render(); } });
@@ -739,7 +742,7 @@ function homeHtml(){
   const latest = DATA.channels.map(c => DATA.posts.find(p => p.channel === c.id && !isLinkOnly(p))).filter(Boolean);
   const fold = Object.assign({macro: true, kr: true, us: true}, store.get("fold", {}));
   const box = (id, t, body) => `<details class="fold" id="sec-${id}" data-fold="${id}" ${fold[id] ? "" : "open"}><summary class="sec">── ${t} <span class="fa">▾</span></summary>${body}</details>`;
-  const soon = watchHtml();
+  const soon = "";   // 관심 종목은 JP PM으로 이동(2026.12.8)
   const rows = latest.map(p => {
     const line = p.ai && p.ai.key ? "AI› " + p.ai.key.replace(/^🔑\s*/,"") : p.text.split("\n").find(l=>l.trim()) || "";
     const isNew = p.id > (seen[p.channel] || 0);
@@ -768,7 +771,7 @@ function homeHtml(){
   const repItem = `<div class="hitem" data-gotab="report" style="cursor:pointer"><div style="display:flex;align-items:center;gap:8px"><span class="hname">리포트</span><span class="htag on">LIVE</span><span style="margin-left:auto;color:var(--sub)">›</span></div>
       <div class="hdesc">해외 하우스뷰(블랙록·JP모건·골드만·연준) 한국어 요약 · 국내 채널 리포트</div>
       <div class="huse"><b>언제 보나</b>포트폴리오 비중(주식·채권·지역·업종)을 다시 짤 때</div><div class="huse"><b>어떻게 읽나</b>여러 하우스가 같은 방향(예: 채권 비중 확대)이면 컨센서스, 한 곳만 다르면 그 근거를 확인. 단기 매매보다 큰 그림용</div><div class="huse"><b class="o">갱신</b>3시간</div></div>`;
-  return box("dash", "대시보드", dash) + box("watch", "관심 종목", soon) + box("lscr", "장기 스크리너", scrHtml() || `<div class="hdesc" style="margin:10px 0">불러오는 중…</div>`) +
+  return box("dash", "대시보드", dash) + box("pm", "JP PM", `<div class="hdesc" style="margin:10px 0 6px">관심 종목 · 장기 스크리너 · 스윙 스크리닝 · 보유종목 매도 전략은 <a href="https://jonerpark-stack.github.io/JP-PM/" target="_blank" rel="noopener" style="color:var(--amber)">JP PM ↗</a>에서 봅니다</div><button class="act" data-wexport="1" style="margin:0 0 10px;padding:6px 10px">관심 종목 복사</button><div class="hdesc" style="margin:0 0 10px">홈 화면 앱끼리 관심 종목이 안 보이면 여기서 복사 → JP PM 관심종목 탭의 '목록 붙여넣기'</div>`) +
     box("latest", "채널별 최신 시황", `<div style="padding-left:2px">${rows}</div>`) +
     box("macro", "매크로 · 시장 개관", tgItem + repItem + HOME_SECTIONS[0][2].map(homeItem("macro")).join("")) +
     box("kr", "한국 수급", HOME_SECTIONS[1][2].map(homeItem("kr")).join("")) +
@@ -1610,7 +1613,7 @@ function buildMenu(){
   const sec = (tab) => { const [id, t, items] = HOME_SECTIONS[SEC_TABS[tab]];
     return `<details><summary class="l1">${esc(t)}</summary>${l3("tab:" + tab, t + " 전체")}${items.map(([iid, nm]) => l3("pg:" + tab + ":" + iid, nm, !!LIVE[iid])).join("")}</details>`; };
   $("#dnav").innerHTML = `<h3>JP INVESTMENT 목차</h3>
-    <details open><summary class="l1">홈</summary>${l3("home:dash", "대시보드")}${l3("home:watch", "관심 종목")}${l3("home:lscr", "장기 스크리너")}${l3("home:latest", "채널별 최신 시황")}</details>
+    <details open><summary class="l1">홈</summary>${l3("home:dash", "대시보드")}${l3("home:pm", "JP PM ↗")}${l3("home:latest", "채널별 최신 시황")}</details>
     <details><summary class="l1">텔레그램</summary>${DATA.channels.map(c => l3("ch:" + c.id, c.name)).join("")}</details>
     <details><summary class="l1">리포트</summary>${l3("tab:report", "리포트 전체")}${l3("rep:local", "국내 리포트")}${l3("rep:foreign", "해외 · 하우스뷰")}</details>
     ${sec("macro")}${sec("kr")}${sec("us")}`;
